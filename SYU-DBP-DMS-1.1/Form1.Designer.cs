@@ -64,7 +64,7 @@ namespace SYU_DBP_DMS_1_1
             this.mainMenu.ImageScalingSize = new System.Drawing.Size(24, 24);
             this.mainMenu.Location = new System.Drawing.Point(0, 0);
             this.mainMenu.Name = "mainMenu";
-            this.mainMenu.Size = new System.Drawing.Size(1399, 36);
+            this.mainMenu.Size = new System.Drawing.Size(1399, 24);
             this.mainMenu.TabIndex = 0;
             // 
             // mainStatusStrip
@@ -78,7 +78,7 @@ namespace SYU_DBP_DMS_1_1
             // splitMain
             // 
             this.splitMain.Dock = System.Windows.Forms.DockStyle.Fill;
-            this.splitMain.Location = new System.Drawing.Point(0, 36);
+            this.splitMain.Location = new System.Drawing.Point(0, 24);
             this.splitMain.Name = "splitMain";
             // 
             // splitMain.Panel1
@@ -88,7 +88,7 @@ namespace SYU_DBP_DMS_1_1
             // splitMain.Panel2
             // 
             this.splitMain.Panel2.Controls.Add(this.panelContent);
-            this.splitMain.Size = new System.Drawing.Size(1399, 944);
+            this.splitMain.Size = new System.Drawing.Size(1399, 956);
             this.splitMain.SplitterDistance = 250;
             this.splitMain.TabIndex = 2;
             // 
@@ -108,7 +108,7 @@ namespace SYU_DBP_DMS_1_1
             this.flowNav.FlowDirection = System.Windows.Forms.FlowDirection.TopDown;
             this.flowNav.Location = new System.Drawing.Point(0, 0);
             this.flowNav.Name = "flowNav";
-            this.flowNav.Size = new System.Drawing.Size(250, 944);
+            this.flowNav.Size = new System.Drawing.Size(250, 956);
             this.flowNav.TabIndex = 0;
             this.flowNav.WrapContents = false;
             // 
@@ -151,7 +151,7 @@ namespace SYU_DBP_DMS_1_1
             this.btnAssignStatus.Name = "btnAssignStatus";
             this.btnAssignStatus.Size = new System.Drawing.Size(200, 40);
             this.btnAssignStatus.TabIndex = 2;
-            this.btnAssignStatus.Text = "기숙사생 현황";
+            this.btnAssignStatus.Text = "기숙사생 생활관 조회";
             this.btnAssignStatus.UseVisualStyleBackColor = true;
             this.btnAssignStatus.Click += new System.EventHandler(this.btnAssignStatus_Click);
             // 
@@ -205,7 +205,7 @@ namespace SYU_DBP_DMS_1_1
             this.btnRollCallStats.Name = "btnRollCallStats";
             this.btnRollCallStats.Size = new System.Drawing.Size(200, 40);
             this.btnRollCallStats.TabIndex = 6;
-            this.btnRollCallStats.Text = "점호 결과 통계";
+            this.btnRollCallStats.Text = "점호 결과 조회";
             this.btnRollCallStats.UseVisualStyleBackColor = true;
             this.btnRollCallStats.Click += new System.EventHandler(this.btnRollCallStats_Click);
             // 
@@ -221,7 +221,7 @@ namespace SYU_DBP_DMS_1_1
             this.panelContent.Dock = System.Windows.Forms.DockStyle.Fill;
             this.panelContent.Location = new System.Drawing.Point(0, 0);
             this.panelContent.Name = "panelContent";
-            this.panelContent.Size = new System.Drawing.Size(1145, 944);
+            this.panelContent.Size = new System.Drawing.Size(1145, 956);
             this.panelContent.TabIndex = 0;
             // 
             // uc_RollCall_Stats1
@@ -229,7 +229,7 @@ namespace SYU_DBP_DMS_1_1
             this.uc_RollCall_Stats1.Dock = System.Windows.Forms.DockStyle.Fill;
             this.uc_RollCall_Stats1.Location = new System.Drawing.Point(0, 0);
             this.uc_RollCall_Stats1.Name = "uc_RollCall_Stats1";
-            this.uc_RollCall_Stats1.Size = new System.Drawing.Size(1145, 944);
+            this.uc_RollCall_Stats1.Size = new System.Drawing.Size(1145, 956);
             this.uc_RollCall_Stats1.TabIndex = 6;
             this.uc_RollCall_Stats1.Visible = false;
             // 
@@ -238,7 +238,7 @@ namespace SYU_DBP_DMS_1_1
             this.uc_RollCall_Process1.Dock = System.Windows.Forms.DockStyle.Fill;
             this.uc_RollCall_Process1.Location = new System.Drawing.Point(0, 0);
             this.uc_RollCall_Process1.Name = "uc_RollCall_Process1";
-            this.uc_RollCall_Process1.Size = new System.Drawing.Size(1145, 944);
+            this.uc_RollCall_Process1.Size = new System.Drawing.Size(1145, 956);
             this.uc_RollCall_Process1.TabIndex = 5;
             this.uc_RollCall_Process1.Visible = false;
             // 
@@ -247,7 +247,7 @@ namespace SYU_DBP_DMS_1_1
             this.uc_Leave_Manage1.Dock = System.Windows.Forms.DockStyle.Fill;
             this.uc_Leave_Manage1.Location = new System.Drawing.Point(0, 0);
             this.uc_Leave_Manage1.Name = "uc_Leave_Manage1";
-            this.uc_Leave_Manage1.Size = new System.Drawing.Size(1145, 944);
+            this.uc_Leave_Manage1.Size = new System.Drawing.Size(1145, 956);
             this.uc_Leave_Manage1.TabIndex = 4;
             this.uc_Leave_Manage1.Visible = false;
             // 
@@ -256,7 +256,7 @@ namespace SYU_DBP_DMS_1_1
             this.uc_Assignment_Manage1.Dock = System.Windows.Forms.DockStyle.Fill;
             this.uc_Assignment_Manage1.Location = new System.Drawing.Point(0, 0);
             this.uc_Assignment_Manage1.Name = "uc_Assignment_Manage1";
-            this.uc_Assignment_Manage1.Size = new System.Drawing.Size(1145, 944);
+            this.uc_Assignment_Manage1.Size = new System.Drawing.Size(1145, 956);
             this.uc_Assignment_Manage1.TabIndex = 3;
             this.uc_Assignment_Manage1.Visible = false;
             // 
@@ -265,7 +265,7 @@ namespace SYU_DBP_DMS_1_1
             this.uc_Assignment_Status1.Dock = System.Windows.Forms.DockStyle.Fill;
             this.uc_Assignment_Status1.Location = new System.Drawing.Point(0, 0);
             this.uc_Assignment_Status1.Name = "uc_Assignment_Status1";
-            this.uc_Assignment_Status1.Size = new System.Drawing.Size(1145, 944);
+            this.uc_Assignment_Status1.Size = new System.Drawing.Size(1145, 956);
             this.uc_Assignment_Status1.TabIndex = 2;
             this.uc_Assignment_Status1.Visible = false;
             // 
@@ -274,7 +274,7 @@ namespace SYU_DBP_DMS_1_1
             this.uc_Student1.Dock = System.Windows.Forms.DockStyle.Fill;
             this.uc_Student1.Location = new System.Drawing.Point(0, 0);
             this.uc_Student1.Name = "uc_Student1";
-            this.uc_Student1.Size = new System.Drawing.Size(1145, 944);
+            this.uc_Student1.Size = new System.Drawing.Size(1145, 956);
             this.uc_Student1.TabIndex = 1;
             this.uc_Student1.Visible = false;
             // 
@@ -283,7 +283,7 @@ namespace SYU_DBP_DMS_1_1
             this.uc_Admin_Settings1.Dock = System.Windows.Forms.DockStyle.Fill;
             this.uc_Admin_Settings1.Location = new System.Drawing.Point(0, 0);
             this.uc_Admin_Settings1.Name = "uc_Admin_Settings1";
-            this.uc_Admin_Settings1.Size = new System.Drawing.Size(1145, 944);
+            this.uc_Admin_Settings1.Size = new System.Drawing.Size(1145, 956);
             this.uc_Admin_Settings1.TabIndex = 0;
             this.uc_Admin_Settings1.Visible = false;
             // 

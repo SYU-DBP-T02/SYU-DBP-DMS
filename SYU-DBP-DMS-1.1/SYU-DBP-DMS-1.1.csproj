@@ -131,6 +131,9 @@
     <EmbeddedResource Include="UC_RollCall_Stats.resx">
       <DependentUpon>UC_RollCall_Stats.cs</DependentUpon>
     </EmbeddedResource>
+    <EmbeddedResource Include="UC_Student.resx">
+      <DependentUpon>UC_Student.cs</DependentUpon>
+    </EmbeddedResource>
     <None Include="Properties\Settings.settings">
       <Generator>SettingsSingleFileGenerator</Generator>
       <LastGenOutput>Settings.Designer.cs</LastGenOutput>

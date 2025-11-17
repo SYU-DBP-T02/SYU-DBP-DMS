@@ -238,7 +238,7 @@ namespace SYU_DBP_DMS_1_1
             // 
             // btnSaveStudent
             // 
-            this.btnSaveStudent.Location = new System.Drawing.Point(467, 405);
+            this.btnSaveStudent.Location = new System.Drawing.Point(593, 346);
             this.btnSaveStudent.Name = "btnSaveStudent";
             this.btnSaveStudent.Size = new System.Drawing.Size(120, 40);
             this.btnSaveStudent.TabIndex = 18;
@@ -248,7 +248,7 @@ namespace SYU_DBP_DMS_1_1
             // 
             // btnNewStudent
             // 
-            this.btnNewStudent.Location = new System.Drawing.Point(341, 405);
+            this.btnNewStudent.Location = new System.Drawing.Point(593, 290);
             this.btnNewStudent.Name = "btnNewStudent";
             this.btnNewStudent.Size = new System.Drawing.Size(120, 40);
             this.btnNewStudent.TabIndex = 17;
@@ -422,6 +422,7 @@ namespace SYU_DBP_DMS_1_1
             this.grpResidency.ResumeLayout(false);
             ((System.ComponentModel.ISupportInitialize)(this.gridResidency)).EndInit();
             this.ResumeLayout(false);
+
         }
 
         #endregion
