@@ -28,31 +28,17 @@
         /// </summary>
         private void InitializeComponent()
         {
-            this.label1 = new System.Windows.Forms.Label();
             this.SuspendLayout();
-            // 
-            // label1
-            // 
-            this.label1.AutoSize = true;
-            this.label1.Font = new System.Drawing.Font("굴림", 16F, System.Drawing.FontStyle.Bold);
-            this.label1.Location = new System.Drawing.Point(50, 50);
-            this.label1.Name = "label1";
-            this.label1.Size = new System.Drawing.Size(730, 32);
-            this.label1.TabIndex = 0;
-            this.label1.Text = "C 개발자가 이 곳을 디자인합니다 (C3: 점호 통계)";
             // 
             // UC_RollCall_Stats
             // 
             this.AutoScaleDimensions = new System.Drawing.SizeF(10F, 18F);
             this.AutoScaleMode = System.Windows.Forms.AutoScaleMode.Font;
-            this.Controls.Add(this.label1);
             this.Name = "UC_RollCall_Stats";
             this.Size = new System.Drawing.Size(1000, 700);
             this.ResumeLayout(false);
-            this.PerformLayout();
+
         }
         #endregion
-
-        private System.Windows.Forms.Label label1;
     }
 }

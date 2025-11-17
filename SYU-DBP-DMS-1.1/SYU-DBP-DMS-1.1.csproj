@@ -113,6 +113,24 @@
       <AutoGen>True</AutoGen>
       <DependentUpon>Resources.resx</DependentUpon>
     </Compile>
+    <EmbeddedResource Include="UC_Admin_Settings.resx">
+      <DependentUpon>UC_Admin_Settings.cs</DependentUpon>
+    </EmbeddedResource>
+    <EmbeddedResource Include="UC_Assignment_Manage.resx">
+      <DependentUpon>UC_Assignment_Manage.cs</DependentUpon>
+    </EmbeddedResource>
+    <EmbeddedResource Include="UC_Assignment_Status.resx">
+      <DependentUpon>UC_Assignment_Status.cs</DependentUpon>
+    </EmbeddedResource>
+    <EmbeddedResource Include="UC_Leave_Manage.resx">
+      <DependentUpon>UC_Leave_Manage.cs</DependentUpon>
+    </EmbeddedResource>
+    <EmbeddedResource Include="UC_RollCall_Process.resx">
+      <DependentUpon>UC_RollCall_Process.cs</DependentUpon>
+    </EmbeddedResource>
+    <EmbeddedResource Include="UC_RollCall_Stats.resx">
+      <DependentUpon>UC_RollCall_Stats.cs</DependentUpon>
+    </EmbeddedResource>
     <None Include="Properties\Settings.settings">
       <Generator>SettingsSingleFileGenerator</Generator>
       <LastGenOutput>Settings.Designer.cs</LastGenOutput>
