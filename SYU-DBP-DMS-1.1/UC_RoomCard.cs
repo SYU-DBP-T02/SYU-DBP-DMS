@@ -38,7 +38,7 @@ namespace SYU_DBP_DMS_1_1
             _capacity = capacity;
 
             // 1. 상단 호실 번호 설정
-            lblRoomNo.Text = $"{roomNo}호";
+            lblRoomNo.Text = $"{roomNo}";
             lblRoomNo.BackColor = Color.DarkBlue;
             lblRoomNo.ForeColor = Color.White;
             lblRoomNo.TextAlign = ContentAlignment.MiddleCenter;
