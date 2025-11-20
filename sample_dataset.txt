@@ -1,0 +1,485 @@
+--================================================================
+-- 1. Å×ÀÌºí ÃÊ±âÈ­ (»èÁ¦)
+-- (½ÇÇà ½Ã ±âÁ¸ Å×ÀÌºíÀÌ ÀÖ´Ù¸é »èÁ¦ÇÕ´Ï´Ù. ¿ª¼øÀ¸·Î »èÁ¦)
+--================================================================
+DROP TABLE RoomAssignment;
+DROP TABLE Attendance;
+DROP TABLE DailyLeaveExemption;
+DROP TABLE StudentTermResidency;
+DROP TABLE Room;
+DROP TABLE Student;
+DROP TABLE Dormitory;
+DROP TABLE AcademicTerm;
+
+--================================================================
+-- 2. Å×ÀÌºí »ý¼º (CREATE)
+-- (¿Ü·¡ Å° Á¾¼Ó¼º ¼ø¼­¿¡ µû¶ó »ý¼º)
+--================================================================
+
+-- 3. AcademicTerm (ÇÐ±â/°èÀý ÅÒ)
+CREATE TABLE AcademicTerm (
+    TermId NUMBER(10) PRIMARY KEY,
+    Year NUMBER(4) NOT NULL,
+    TermCode VARCHAR2(10) NOT NULL,
+    StartDate DATE,
+    EndDate DATE,
+    CONSTRAINT uk_term_year_code UNIQUE (Year, TermCode)
+);
+
+-- 4. Dormitory (µ¿)
+CREATE TABLE Dormitory (
+    DormitoryId NUMBER(10) PRIMARY KEY,
+    Name VARCHAR2(50) NOT NULL,
+    Gender CHAR(1) NOT NULL,
+    Remark VARCHAR2(500),
+    CreatedAt TIMESTAMP DEFAULT SYSTIMESTAMP,
+    UpdatedAt TIMESTAMP,
+    CONSTRAINT chk_dorm_gender CHECK (Gender IN ('M', 'F'))
+);
+
+-- 1. Student (ÇÐ»ý ±âº»)
+CREATE TABLE Student (
+    StudentId NUMBER(10) PRIMARY KEY,
+    StudentNo VARCHAR2(20) UNIQUE NOT NULL,
+    Name VARCHAR2(50) NOT NULL,
+    Gender CHAR(1) NOT NULL,
+    Department VARCHAR2(100),
+    Phone VARCHAR2(20),
+    Status VARCHAR2(20) DEFAULT 'ÀÔ»ç' NOT NULL,
+    Remark VARCHAR2(1000),
+    CreatedAt TIMESTAMP DEFAULT SYSTIMESTAMP,
+    UpdatedAt TIMESTAMP,
+    IsDeleted NUMBER(1) DEFAULT 0 NOT NULL,
+    CONSTRAINT chk_stud_gender CHECK (Gender IN ('M', 'F')),
+    CONSTRAINT chk_stud_isdeleted CHECK (IsDeleted IN (0, 1))
+);
+
+-- 5. Room (È£½Ç)
+-- DormitoryId¿Í RoomId(È£½Ç ¹øÈ£)¸¦ º¹ÇÕÅ°·Î ¼³Á¤ÇÕ´Ï´Ù.
+CREATE TABLE Room (
+    RoomId NUMBER(10) NOT NULL, -- PK¿¡¼­ ÀÏ¹Ý ÄÃ·³À¸·Î º¯°æ (´Ü¼ø È£½Ç ¹øÈ£ 101, 201 µî)
+    DormitoryId NUMBER(10) NOT NULL,
+    RoomNo VARCHAR2(20) NOT NULL,
+    Capacity NUMBER(2) DEFAULT 2 NOT NULL,
+    Remark VARCHAR2(500),
+    CreatedAt TIMESTAMP DEFAULT SYSTIMESTAMP,
+    UpdatedAt TIMESTAMP,
+    -- º¹ÇÕ ±âº» Å°: DormitoryId¿Í RoomId Á¶ÇÕÀ¸·Î °íÀ¯¼ºÀ» È®º¸
+    CONSTRAINT pk_room PRIMARY KEY (DormitoryId, RoomId),
+    -- ¿Ü·¡ Å°: Dormitory Å×ÀÌºí ÂüÁ¶
+    CONSTRAINT fk_room_dormitory FOREIGN KEY (DormitoryId) REFERENCES Dormitory(DormitoryId),
+    -- Dormitory ³»¿¡¼­ RoomNo(VARCHAR2)µµ À¯ÀÏÇØ¾ß ÇÔ
+    CONSTRAINT uk_room_dorm_roomno UNIQUE (DormitoryId, RoomNo)
+);
+
+-- 2. StudentTermResidency (ÀÔ»ç ÀÌ·Â)
+CREATE TABLE StudentTermResidency (
+    StudentTermResidencyId NUMBER(10) PRIMARY KEY,
+    StudentId NUMBER(10) NOT NULL,
+    TermId NUMBER(10) NOT NULL,
+    AdmissionType VARCHAR2(20), -- '½Å±Ô' / 'ÀçÀÔ»ç'
+    AdmissionDate DATE,
+    Note VARCHAR2(1000),
+    CreatedAt TIMESTAMP DEFAULT SYSTIMESTAMP,
+    UpdatedAt TIMESTAMP,
+    CONSTRAINT fk_res_student FOREIGN KEY (StudentId) REFERENCES Student(StudentId),
+    CONSTRAINT fk_res_term FOREIGN KEY (TermId) REFERENCES AcademicTerm(TermId),
+    CONSTRAINT uk_res_student_term UNIQUE (StudentId, TermId)
+);
+
+-- 7. DailyLeaveExemption (±ÝÀÏ ¿Ü¹Ú/Á¡È£¸éÁ¦ ½ÅÃ» ³»¿ª)
+CREATE TABLE DailyLeaveExemption (
+    DailyLeaveExemptionId NUMBER(10) PRIMARY KEY,
+    StudentId NUMBER(10) NOT NULL,
+    TargetDate DATE NOT NULL,
+    Type VARCHAR2(20) NOT NULL, -- '¿Ü¹Ú' / '¸éÁ¦'
+    Reason VARCHAR2(500),
+    CreatedAt TIMESTAMP DEFAULT SYSTIMESTAMP,
+    UpdatedAt TIMESTAMP,
+    CONSTRAINT fk_leave_student FOREIGN KEY (StudentId) REFERENCES Student(StudentId),
+    CONSTRAINT chk_leave_type CHECK (Type IN ('¿Ü¹Ú', '¸éÁ¦')),
+    CONSTRAINT uk_leave_student_date UNIQUE (StudentId, TargetDate)
+);
+
+-- 8. Attendance (Á¡È£ °á°ú)
+CREATE TABLE Attendance (
+    AttendanceId NUMBER(10) PRIMARY KEY,
+    StudentId NUMBER(10) NOT NULL,
+    TargetDate DATE NOT NULL,
+    Status VARCHAR2(20) NOT NULL, -- 'Ãâ¼®' / '¿Ü¹Ú' / '¸éÁ¦' / '¹Ì±Í°¡'
+    Memo VARCHAR2(500),
+    CreatedAt TIMESTAMP DEFAULT SYSTIMESTAMP,
+    UpdatedAt TIMESTAMP,
+    CONSTRAINT fk_att_student FOREIGN KEY (StudentId) REFERENCES Student(StudentId),
+    CONSTRAINT chk_att_status CHECK (Status IN ('Ãâ¼®', '¿Ü¹Ú', '¸éÁ¦', '¹Ì±Í°¡')),
+    CONSTRAINT uk_att_student_date UNIQUE (StudentId, TargetDate)
+);
+
+-- 6. RoomAssignment 
+-- Room Å×ÀÌºíÀÇ º¹ÇÕÅ°(DormitoryId, RoomId)¸¦ ÂüÁ¶ÇÕ´Ï´Ù.
+CREATE TABLE RoomAssignment (
+    RoomAssignmentId NUMBER(10) PRIMARY KEY,
+    StudentTermResidencyId NUMBER(10) NOT NULL,
+    DormitoryId NUMBER(10) NOT NULL,
+    RoomId NUMBER(10) NOT NULL,
+    AssignedOn DATE NOT NULL,
+    ReleasedOn DATE, -- NULL ÀÌ¸é ÇöÀç Àç½Ç Áß
+    Reason VARCHAR2(500),
+    CreatedAt TIMESTAMP DEFAULT SYSTIMESTAMP,
+    UpdatedAt TIMESTAMP,
+    CONSTRAINT fk_assign_residency FOREIGN KEY (StudentTermResidencyId) REFERENCES StudentTermResidency(StudentTermResidencyId),
+    -- º¹ÇÕ ¿Ü·¡ Å°: DormitoryId¿Í RoomId ¸ðµÎ Room Å×ÀÌºíÀÇ º¹ÇÕ PK¸¦ ÂüÁ¶
+    CONSTRAINT fk_assign_room FOREIGN KEY (DormitoryId, RoomId) REFERENCES Room(DormitoryId, RoomId)
+);
+
+
+--================================================================
+-- 3. »ùÇÃ µ¥ÀÌÅÍ »ðÀÔ (INSERT)
+-- (RoomId´Â 3ÀÚ¸® È£½Ç ¹øÈ£¸¸ »ç¿ë)
+--================================================================
+
+-- AcademicTerm (ÇÐ±â) µ¥ÀÌÅÍ (1¼øÀ§)
+INSERT INTO AcademicTerm (TermId, Year, TermCode, StartDate, EndDate)
+VALUES (202501, 2025, 'S1', TO_DATE('2025-03-01', 'YYYY-MM-DD'), TO_DATE('2025-06-20', 'YYYY-MM-DD'));
+INSERT INTO AcademicTerm (TermId, Year, TermCode, StartDate, EndDate)
+VALUES (202502, 2025, 'SUM', TO_DATE('2025-06-23', 'YYYY-MM-DD'), TO_DATE('2025-07-18', 'YYYY-MM-DD'));
+INSERT INTO AcademicTerm (TermId, Year, TermCode, StartDate, EndDate)
+VALUES (202503, 2025, 'S2', TO_DATE('2025-09-01', 'YYYY-MM-DD'), TO_DATE('2025-12-19', 'YYYY-MM-DD'));
+
+-- Dormitory (µ¿) µ¥ÀÌÅÍ (1¼øÀ§)
+INSERT INTO Dormitory (DormitoryId, Name, Gender, Remark) VALUES (1, 'ºê´Ï¿¤°ü', 'F', '½ÅÃà (217¸í)');
+INSERT INTO Dormitory (DormitoryId, Name, Gender, Remark) VALUES (2, '»ì·½°ü', 'M', '½ÅÃà (220¸í)');
+INSERT INTO Dormitory (DormitoryId, Name, Gender, Remark) VALUES (3, '½Ã¿Â°ü', 'M', '±¸Ãà (330¸í)');
+INSERT INTO Dormitory (DormitoryId, Name, Gender, Remark) VALUES (4, '¿¡µ§°ü', 'F', '±¸Ãà (330¸í)');
+
+-- Student (ÇÐ»ý) µ¥ÀÌÅÍ
+INSERT INTO Student (StudentId, StudentNo, Name, Gender, Department, Phone, Status)
+VALUES (1001, '2023100713', '±ÇÇö¼®', 'M', 'µ¿¹°ÀÚ¿ø°úÇÐ°ú', '010-1234-5678', 'ÀÔ»ç');
+INSERT INTO Student (StudentId, StudentNo, Name, Gender, Department, Phone, Status)
+VALUES (1002, '20221003', 'À¯À±¹Î', 'M', '¿µ¾î¿µ¹®ÇÐ°ú', '010-2345-6789', 'ÀÔ»ç');
+INSERT INTO Student (StudentId, StudentNo, Name, Gender, Department, Phone, Status)
+VALUES (1003, '2022100811', 'ÀÓÁöÇö', 'F', 'ÄÄÇ»ÅÍ°øÇÐºÎ', '010-3456-7890', 'ÀÔ»ç');
+INSERT INTO Student (StudentId, StudentNo, Name, Gender, Department, Phone, Status)
+VALUES (1004, '20221004', '¾çµ¿Çö', 'M', 'ÀÎ°øÁö´ÉÀ¶ÇÕÇÐºÎ', '010-4567-8901', 'ÀÔ»ç');
+INSERT INTO Student (StudentId, StudentNo, Name, Gender, Department, Phone, Status)
+VALUES (1005, '20250003', '¹ÚÀ¯¹Ì', 'F', '½ÄÇ°¿µ¾çÇÐ°ú', '010-5678-9012', 'ÀÔ»ç');
+INSERT INTO Student (StudentId, StudentNo, Name, Gender, Department, Phone, Status)
+VALUES (1006, '20250004', '±è¸íÁØ', 'M', '°ÇÃàÇÐ°ú', '010-6789-0123', 'Åð»ç');
+INSERT INTO Student (StudentId, StudentNo, Name, Gender, Department, Phone, Status)
+VALUES (1007, '20241001', 'ÀÌÇÏ³ª', 'F', '°£È£ÇÐ°ú', '010-7777-8888', 'ÀÔ»ç');
+INSERT INTO Student (StudentId, StudentNo, Name, Gender, Department, Phone, Status)
+VALUES (1008, '20232002', '¹Ú½ÃÁØ', 'M', '¹°¸®Ä¡·áÇÐ°ú', '010-8888-9999', 'ÀÔ»ç');
+
+-- Room (È£½Ç) µ¥ÀÌÅÍ 
+-- RoomId´Â 3ÀÚ¸® È£½Ç ¹øÈ£¸¸ »ç¿ëÇÕ´Ï´Ù.
+-- ºê´Ï¿¤°ü (DormitoryId = 1)
+INSERT INTO Room (RoomId, DormitoryId, RoomNo, Capacity, Remark) VALUES (101, 1, '101È£', 4, '1Ãþ');
+INSERT INTO Room (RoomId, DormitoryId, RoomNo, Capacity, Remark) VALUES (102, 1, '102È£', 4, '1Ãþ');
+INSERT INTO Room (RoomId, DormitoryId, RoomNo, Capacity, Remark) VALUES (103, 1, '103È£', 4, '1Ãþ');
+INSERT INTO Room (RoomId, DormitoryId, RoomNo, Capacity, Remark) VALUES (104, 1, '104È£', 4, '1Ãþ');
+INSERT INTO Room (RoomId, DormitoryId, RoomNo, Capacity, Remark) VALUES (105, 1, '105È£', 4, '1Ãþ');
+INSERT INTO Room (RoomId, DormitoryId, RoomNo, Capacity, Remark) VALUES (106, 1, '106È£', 4, '1Ãþ');
+INSERT INTO Room (RoomId, DormitoryId, RoomNo, Capacity, Remark) VALUES (107, 1, '107È£', 4, '1Ãþ');
+INSERT INTO Room (RoomId, DormitoryId, RoomNo, Capacity, Remark) VALUES (108, 1, '108È£', 4, '1Ãþ');
+INSERT INTO Room (RoomId, DormitoryId, RoomNo, Capacity, Remark) VALUES (109, 1, '109È£', 4, '1Ãþ');
+INSERT INTO Room (RoomId, DormitoryId, RoomNo, Capacity, Remark) VALUES (110, 1, '110È£', 4, '1Ãþ');
+
+INSERT INTO Room (RoomId, DormitoryId, RoomNo, Capacity, Remark) VALUES (201, 1, '201È£', 4, '2Ãþ');
+INSERT INTO Room (RoomId, DormitoryId, RoomNo, Capacity, Remark) VALUES (202, 1, '202È£', 4, '2Ãþ');
+INSERT INTO Room (RoomId, DormitoryId, RoomNo, Capacity, Remark) VALUES (203, 1, '203È£', 4, '2Ãþ');
+INSERT INTO Room (RoomId, DormitoryId, RoomNo, Capacity, Remark) VALUES (204, 1, '204È£', 4, '2Ãþ');
+INSERT INTO Room (RoomId, DormitoryId, RoomNo, Capacity, Remark) VALUES (205, 1, '205È£', 4, '2Ãþ');
+INSERT INTO Room (RoomId, DormitoryId, RoomNo, Capacity, Remark) VALUES (206, 1, '206È£', 4, '2Ãþ');
+INSERT INTO Room (RoomId, DormitoryId, RoomNo, Capacity, Remark) VALUES (207, 1, '207È£', 4, '2Ãþ');
+INSERT INTO Room (RoomId, DormitoryId, RoomNo, Capacity, Remark) VALUES (208, 1, '208È£', 4, '2Ãþ');
+INSERT INTO Room (RoomId, DormitoryId, RoomNo, Capacity, Remark) VALUES (209, 1, '209È£', 4, '2Ãþ');
+INSERT INTO Room (RoomId, DormitoryId, RoomNo, Capacity, Remark) VALUES (210, 1, '210È£', 4, '2Ãþ');
+
+INSERT INTO Room (RoomId, DormitoryId, RoomNo, Capacity, Remark) VALUES (301, 1, '301È£', 4, '3Ãþ');
+INSERT INTO Room (RoomId, DormitoryId, RoomNo, Capacity, Remark) VALUES (302, 1, '302È£', 4, '3Ãþ');
+INSERT INTO Room (RoomId, DormitoryId, RoomNo, Capacity, Remark) VALUES (303, 1, '303È£', 4, '3Ãþ');
+INSERT INTO Room (RoomId, DormitoryId, RoomNo, Capacity, Remark) VALUES (304, 1, '304È£', 4, '3Ãþ');
+INSERT INTO Room (RoomId, DormitoryId, RoomNo, Capacity, Remark) VALUES (305, 1, '305È£', 4, '3Ãþ');
+INSERT INTO Room (RoomId, DormitoryId, RoomNo, Capacity, Remark) VALUES (306, 1, '306È£', 4, '3Ãþ');
+INSERT INTO Room (RoomId, DormitoryId, RoomNo, Capacity, Remark) VALUES (307, 1, '307È£', 4, '3Ãþ');
+INSERT INTO Room (RoomId, DormitoryId, RoomNo, Capacity, Remark) VALUES (308, 1, '308È£', 4, '3Ãþ');
+INSERT INTO Room (RoomId, DormitoryId, RoomNo, Capacity, Remark) VALUES (309, 1, '309È£', 4, '3Ãþ');
+INSERT INTO Room (RoomId, DormitoryId, RoomNo, Capacity, Remark) VALUES (310, 1, '310È£', 4, '3Ãþ');
+
+INSERT INTO Room (RoomId, DormitoryId, RoomNo, Capacity, Remark) VALUES (401, 1, '401È£', 4, '4Ãþ');
+INSERT INTO Room (RoomId, DormitoryId, RoomNo, Capacity, Remark) VALUES (402, 1, '402È£', 4, '4Ãþ');
+INSERT INTO Room (RoomId, DormitoryId, RoomNo, Capacity, Remark) VALUES (403, 1, '403È£', 4, '4Ãþ');
+INSERT INTO Room (RoomId, DormitoryId, RoomNo, Capacity, Remark) VALUES (404, 1, '404È£', 4, '4Ãþ');
+INSERT INTO Room (RoomId, DormitoryId, RoomNo, Capacity, Remark) VALUES (405, 1, '405È£', 4, '4Ãþ');
+INSERT INTO Room (RoomId, DormitoryId, RoomNo, Capacity, Remark) VALUES (406, 1, '406È£', 4, '4Ãþ');
+INSERT INTO Room (RoomId, DormitoryId, RoomNo, Capacity, Remark) VALUES (407, 1, '407È£', 4, '4Ãþ');
+INSERT INTO Room (RoomId, DormitoryId, RoomNo, Capacity, Remark) VALUES (408, 1, '408È£', 4, '4Ãþ');
+INSERT INTO Room (RoomId, DormitoryId, RoomNo, Capacity, Remark) VALUES (409, 1, '409È£', 4, '4Ãþ');
+INSERT INTO Room (RoomId, DormitoryId, RoomNo, Capacity, Remark) VALUES (410, 1, '410È£', 4, '4Ãþ');
+
+INSERT INTO Room (RoomId, DormitoryId, RoomNo, Capacity, Remark) VALUES (501, 1, '501È£', 4, '5Ãþ');
+INSERT INTO Room (RoomId, DormitoryId, RoomNo, Capacity, Remark) VALUES (502, 1, '502È£', 4, '5Ãþ');
+INSERT INTO Room (RoomId, DormitoryId, RoomNo, Capacity, Remark) VALUES (503, 1, '503È£', 4, '5Ãþ');
+INSERT INTO Room (RoomId, DormitoryId, RoomNo, Capacity, Remark) VALUES (504, 1, '504È£', 4, '5Ãþ');
+INSERT INTO Room (RoomId, DormitoryId, RoomNo, Capacity, Remark) VALUES (505, 1, '505È£', 4, '5Ãþ');
+INSERT INTO Room (RoomId, DormitoryId, RoomNo, Capacity, Remark) VALUES (506, 1, '506È£', 4, '5Ãþ');
+INSERT INTO Room (RoomId, DormitoryId, RoomNo, Capacity, Remark) VALUES (507, 1, '507È£', 4, '5Ãþ');
+INSERT INTO Room (RoomId, DormitoryId, RoomNo, Capacity, Remark) VALUES (508, 1, '508È£', 4, '5Ãþ');
+INSERT INTO Room (RoomId, DormitoryId, RoomNo, Capacity, Remark) VALUES (509, 1, '509È£', 4, '5Ãþ');
+INSERT INTO Room (RoomId, DormitoryId, RoomNo, Capacity, Remark) VALUES (510, 1, '510È£', 4, '5Ãþ');
+
+
+-- »ì·½°ü (DormitoryId = 2)
+INSERT INTO Room (RoomId, DormitoryId, RoomNo, Capacity, Remark) VALUES (101, 2, '101È£', 4, '1Ãþ');
+INSERT INTO Room (RoomId, DormitoryId, RoomNo, Capacity, Remark) VALUES (102, 2, '102È£', 4, '1Ãþ');
+INSERT INTO Room (RoomId, DormitoryId, RoomNo, Capacity, Remark) VALUES (103, 2, '103È£', 4, '1Ãþ');
+INSERT INTO Room (RoomId, DormitoryId, RoomNo, Capacity, Remark) VALUES (104, 2, '104È£', 4, '1Ãþ');
+INSERT INTO Room (RoomId, DormitoryId, RoomNo, Capacity, Remark) VALUES (105, 2, '105È£', 4, '1Ãþ');
+INSERT INTO Room (RoomId, DormitoryId, RoomNo, Capacity, Remark) VALUES (106, 2, '106È£', 4, '1Ãþ');
+INSERT INTO Room (RoomId, DormitoryId, RoomNo, Capacity, Remark) VALUES (107, 2, '107È£', 4, '1Ãþ');
+INSERT INTO Room (RoomId, DormitoryId, RoomNo, Capacity, Remark) VALUES (108, 2, '108È£', 4, '1Ãþ');
+INSERT INTO Room (RoomId, DormitoryId, RoomNo, Capacity, Remark) VALUES (109, 2, '109È£', 4, '1Ãþ');
+INSERT INTO Room (RoomId, DormitoryId, RoomNo, Capacity, Remark) VALUES (110, 2, '110È£', 4, '1Ãþ');
+
+INSERT INTO Room (RoomId, DormitoryId, RoomNo, Capacity, Remark) VALUES (201, 2, '201È£', 4, '2Ãþ');
+INSERT INTO Room (RoomId, DormitoryId, RoomNo, Capacity, Remark) VALUES (202, 2, '202È£', 4, '2Ãþ');
+INSERT INTO Room (RoomId, DormitoryId, RoomNo, Capacity, Remark) VALUES (203, 2, '203È£', 4, '2Ãþ');
+INSERT INTO Room (RoomId, DormitoryId, RoomNo, Capacity, Remark) VALUES (204, 2, '204È£', 4, '2Ãþ');
+INSERT INTO Room (RoomId, DormitoryId, RoomNo, Capacity, Remark) VALUES (205, 2, '205È£', 4, '2Ãþ');
+INSERT INTO Room (RoomId, DormitoryId, RoomNo, Capacity, Remark) VALUES (206, 2, '206È£', 4, '2Ãþ');
+INSERT INTO Room (RoomId, DormitoryId, RoomNo, Capacity, Remark) VALUES (207, 2, '207È£', 4, '2Ãþ');
+INSERT INTO Room (RoomId, DormitoryId, RoomNo, Capacity, Remark) VALUES (208, 2, '208È£', 4, '2Ãþ');
+INSERT INTO Room (RoomId, DormitoryId, RoomNo, Capacity, Remark) VALUES (209, 2, '209È£', 4, '2Ãþ');
+INSERT INTO Room (RoomId, DormitoryId, RoomNo, Capacity, Remark) VALUES (210, 2, '210È£', 4, '2Ãþ');
+
+INSERT INTO Room (RoomId, DormitoryId, RoomNo, Capacity, Remark) VALUES (301, 2, '301È£', 4, '3Ãþ');
+INSERT INTO Room (RoomId, DormitoryId, RoomNo, Capacity, Remark) VALUES (302, 2, '302È£', 4, '3Ãþ');
+INSERT INTO Room (RoomId, DormitoryId, RoomNo, Capacity, Remark) VALUES (303, 2, '303È£', 4, '3Ãþ');
+INSERT INTO Room (RoomId, DormitoryId, RoomNo, Capacity, Remark) VALUES (304, 2, '304È£', 4, '3Ãþ');
+INSERT INTO Room (RoomId, DormitoryId, RoomNo, Capacity, Remark) VALUES (305, 2, '305È£', 4, '3Ãþ');
+INSERT INTO Room (RoomId, DormitoryId, RoomNo, Capacity, Remark) VALUES (306, 2, '306È£', 4, '3Ãþ');
+INSERT INTO Room (RoomId, DormitoryId, RoomNo, Capacity, Remark) VALUES (307, 2, '307È£', 4, '3Ãþ');
+INSERT INTO Room (RoomId, DormitoryId, RoomNo, Capacity, Remark) VALUES (308, 2, '308È£', 4, '3Ãþ');
+INSERT INTO Room (RoomId, DormitoryId, RoomNo, Capacity, Remark) VALUES (309, 2, '309È£', 4, '3Ãþ');
+INSERT INTO Room (RoomId, DormitoryId, RoomNo, Capacity, Remark) VALUES (310, 2, '310È£', 4, '3Ãþ');
+
+INSERT INTO Room (RoomId, DormitoryId, RoomNo, Capacity, Remark) VALUES (401, 2, '401È£', 4, '4Ãþ');
+INSERT INTO Room (RoomId, DormitoryId, RoomNo, Capacity, Remark) VALUES (402, 2, '402È£', 4, '4Ãþ');
+INSERT INTO Room (RoomId, DormitoryId, RoomNo, Capacity, Remark) VALUES (403, 2, '403È£', 4, '4Ãþ');
+INSERT INTO Room (RoomId, DormitoryId, RoomNo, Capacity, Remark) VALUES (404, 2, '404È£', 4, '4Ãþ');
+INSERT INTO Room (RoomId, DormitoryId, RoomNo, Capacity, Remark) VALUES (405, 2, '405È£', 4, '4Ãþ');
+INSERT INTO Room (RoomId, DormitoryId, RoomNo, Capacity, Remark) VALUES (406, 2, '406È£', 4, '4Ãþ');
+INSERT INTO Room (RoomId, DormitoryId, RoomNo, Capacity, Remark) VALUES (407, 2, '407È£', 4, '4Ãþ');
+INSERT INTO Room (RoomId, DormitoryId, RoomNo, Capacity, Remark) VALUES (408, 2, '408È£', 4, '4Ãþ');
+INSERT INTO Room (RoomId, DormitoryId, RoomNo, Capacity, Remark) VALUES (409, 2, '409È£', 4, '4Ãþ');
+INSERT INTO Room (RoomId, DormitoryId, RoomNo, Capacity, Remark) VALUES (410, 2, '410È£', 4, '4Ãþ');
+
+INSERT INTO Room (RoomId, DormitoryId, RoomNo, Capacity, Remark) VALUES (501, 2, '501È£', 4, '5Ãþ');
+INSERT INTO Room (RoomId, DormitoryId, RoomNo, Capacity, Remark) VALUES (502, 2, '502È£', 4, '5Ãþ');
+INSERT INTO Room (RoomId, DormitoryId, RoomNo, Capacity, Remark) VALUES (503, 2, '503È£', 4, '5Ãþ');
+INSERT INTO Room (RoomId, DormitoryId, RoomNo, Capacity, Remark) VALUES (504, 2, '504È£', 4, '5Ãþ');
+INSERT INTO Room (RoomId, DormitoryId, RoomNo, Capacity, Remark) VALUES (505, 2, '505È£', 4, '5Ãþ');
+INSERT INTO Room (RoomId, DormitoryId, RoomNo, Capacity, Remark) VALUES (506, 2, '506È£', 4, '5Ãþ');
+INSERT INTO Room (RoomId, DormitoryId, RoomNo, Capacity, Remark) VALUES (507, 2, '507È£', 4, '5Ãþ');
+INSERT INTO Room (RoomId, DormitoryId, RoomNo, Capacity, Remark) VALUES (508, 2, '508È£', 4, '5Ãþ');
+INSERT INTO Room (RoomId, DormitoryId, RoomNo, Capacity, Remark) VALUES (509, 2, '509È£', 4, '5Ãþ');
+INSERT INTO Room (RoomId, DormitoryId, RoomNo, Capacity, Remark) VALUES (510, 2, '510È£', 4, '5Ãþ');
+
+
+-- ½Ã¿Â°ü (DormitoryId = 3)
+INSERT INTO Room (RoomId, DormitoryId, RoomNo, Capacity, Remark) VALUES (101, 3, '101È£', 4, '1Ãþ');
+INSERT INTO Room (RoomId, DormitoryId, RoomNo, Capacity, Remark) VALUES (102, 3, '102È£', 4, '1Ãþ');
+INSERT INTO Room (RoomId, DormitoryId, RoomNo, Capacity, Remark) VALUES (103, 3, '103È£', 4, '1Ãþ');
+INSERT INTO Room (RoomId, DormitoryId, RoomNo, Capacity, Remark) VALUES (104, 3, '104È£', 4, '1Ãþ');
+INSERT INTO Room (RoomId, DormitoryId, RoomNo, Capacity, Remark) VALUES (105, 3, '105È£', 4, '1Ãþ');
+INSERT INTO Room (RoomId, DormitoryId, RoomNo, Capacity, Remark) VALUES (106, 3, '106È£', 4, '1Ãþ');
+INSERT INTO Room (RoomId, DormitoryId, RoomNo, Capacity, Remark) VALUES (107, 3, '107È£', 4, '1Ãþ');
+INSERT INTO Room (RoomId, DormitoryId, RoomNo, Capacity, Remark) VALUES (108, 3, '108È£', 4, '1Ãþ');
+INSERT INTO Room (RoomId, DormitoryId, RoomNo, Capacity, Remark) VALUES (109, 3, '109È£', 4, '1Ãþ');
+INSERT INTO Room (RoomId, DormitoryId, RoomNo, Capacity, Remark) VALUES (110, 3, '110È£', 4, '1Ãþ');
+
+INSERT INTO Room (RoomId, DormitoryId, RoomNo, Capacity, Remark) VALUES (201, 3, '201È£', 4, '2Ãþ');
+INSERT INTO Room (RoomId, DormitoryId, RoomNo, Capacity, Remark) VALUES (202, 3, '202È£', 4, '2Ãþ');
+INSERT INTO Room (RoomId, DormitoryId, RoomNo, Capacity, Remark) VALUES (203, 3, '203È£', 4, '2Ãþ');
+INSERT INTO Room (RoomId, DormitoryId, RoomNo, Capacity, Remark) VALUES (204, 3, '204È£', 4, '2Ãþ');
+INSERT INTO Room (RoomId, DormitoryId, RoomNo, Capacity, Remark) VALUES (205, 3, '205È£', 4, '2Ãþ');
+INSERT INTO Room (RoomId, DormitoryId, RoomNo, Capacity, Remark) VALUES (206, 3, '206È£', 4, '2Ãþ');
+INSERT INTO Room (RoomId, DormitoryId, RoomNo, Capacity, Remark) VALUES (207, 3, '207È£', 4, '2Ãþ');
+INSERT INTO Room (RoomId, DormitoryId, RoomNo, Capacity, Remark) VALUES (208, 3, '208È£', 4, '2Ãþ');
+INSERT INTO Room (RoomId, DormitoryId, RoomNo, Capacity, Remark) VALUES (209, 3, '209È£', 4, '2Ãþ');
+INSERT INTO Room (RoomId, DormitoryId, RoomNo, Capacity, Remark) VALUES (210, 3, '210È£', 4, '2Ãþ');
+
+INSERT INTO Room (RoomId, DormitoryId, RoomNo, Capacity, Remark) VALUES (301, 3, '301È£', 4, '3Ãþ');
+INSERT INTO Room (RoomId, DormitoryId, RoomNo, Capacity, Remark) VALUES (302, 3, '302È£', 4, '3Ãþ');
+INSERT INTO Room (RoomId, DormitoryId, RoomNo, Capacity, Remark) VALUES (303, 3, '303È£', 4, '3Ãþ');
+INSERT INTO Room (RoomId, DormitoryId, RoomNo, Capacity, Remark) VALUES (304, 3, '304È£', 4, '3Ãþ');
+INSERT INTO Room (RoomId, DormitoryId, RoomNo, Capacity, Remark) VALUES (305, 3, '305È£', 4, '3Ãþ');
+INSERT INTO Room (RoomId, DormitoryId, RoomNo, Capacity, Remark) VALUES (306, 3, '306È£', 4, '3Ãþ');
+INSERT INTO Room (RoomId, DormitoryId, RoomNo, Capacity, Remark) VALUES (307, 3, '307È£', 4, '3Ãþ');
+INSERT INTO Room (RoomId, DormitoryId, RoomNo, Capacity, Remark) VALUES (308, 3, '308È£', 4, '3Ãþ');
+INSERT INTO Room (RoomId, DormitoryId, RoomNo, Capacity, Remark) VALUES (309, 3, '309È£', 4, '3Ãþ');
+INSERT INTO Room (RoomId, DormitoryId, RoomNo, Capacity, Remark) VALUES (310, 3, '310È£', 4, '3Ãþ');
+
+INSERT INTO Room (RoomId, DormitoryId, RoomNo, Capacity, Remark) VALUES (401, 3, '401È£', 4, '4Ãþ');
+INSERT INTO Room (RoomId, DormitoryId, RoomNo, Capacity, Remark) VALUES (402, 3, '402È£', 4, '4Ãþ');
+INSERT INTO Room (RoomId, DormitoryId, RoomNo, Capacity, Remark) VALUES (403, 3, '403È£', 4, '4Ãþ');
+INSERT INTO Room (RoomId, DormitoryId, RoomNo, Capacity, Remark) VALUES (404, 3, '404È£', 4, '4Ãþ');
+INSERT INTO Room (RoomId, DormitoryId, RoomNo, Capacity, Remark) VALUES (405, 3, '405È£', 4, '4Ãþ');
+INSERT INTO Room (RoomId, DormitoryId, RoomNo, Capacity, Remark) VALUES (406, 3, '406È£', 4, '4Ãþ');
+INSERT INTO Room (RoomId, DormitoryId, RoomNo, Capacity, Remark) VALUES (407, 3, '407È£', 4, '4Ãþ');
+INSERT INTO Room (RoomId, DormitoryId, RoomNo, Capacity, Remark) VALUES (408, 3, '408È£', 4, '4Ãþ');
+INSERT INTO Room (RoomId, DormitoryId, RoomNo, Capacity, Remark) VALUES (409, 3, '409È£', 4, '4Ãþ');
+INSERT INTO Room (RoomId, DormitoryId, RoomNo, Capacity, Remark) VALUES (410, 3, '410È£', 4, '4Ãþ');
+
+INSERT INTO Room (RoomId, DormitoryId, RoomNo, Capacity, Remark) VALUES (501, 3, '501È£', 4, '5Ãþ');
+INSERT INTO Room (RoomId, DormitoryId, RoomNo, Capacity, Remark) VALUES (502, 3, '502È£', 4, '5Ãþ');
+INSERT INTO Room (RoomId, DormitoryId, RoomNo, Capacity, Remark) VALUES (503, 3, '503È£', 4, '5Ãþ');
+INSERT INTO Room (RoomId, DormitoryId, RoomNo, Capacity, Remark) VALUES (504, 3, '504È£', 4, '5Ãþ');
+INSERT INTO Room (RoomId, DormitoryId, RoomNo, Capacity, Remark) VALUES (505, 3, '505È£', 4, '5Ãþ');
+INSERT INTO Room (RoomId, DormitoryId, RoomNo, Capacity, Remark) VALUES (506, 3, '506È£', 4, '5Ãþ');
+INSERT INTO Room (RoomId, DormitoryId, RoomNo, Capacity, Remark) VALUES (507, 3, '507È£', 4, '5Ãþ');
+INSERT INTO Room (RoomId, DormitoryId, RoomNo, Capacity, Remark) VALUES (508, 3, '508È£', 4, '5Ãþ');
+INSERT INTO Room (RoomId, DormitoryId, RoomNo, Capacity, Remark) VALUES (509, 3, '509È£', 4, '5Ãþ');
+INSERT INTO Room (RoomId, DormitoryId, RoomNo, Capacity, Remark) VALUES (510, 3, '510È£', 4, '5Ãþ');
+
+
+--¿¡µ§°ü (DormitoryId = 4)
+INSERT INTO Room (RoomId, DormitoryId, RoomNo, Capacity, Remark) VALUES (101, 4, '101È£', 4, '1Ãþ');
+INSERT INTO Room (RoomId, DormitoryId, RoomNo, Capacity, Remark) VALUES (102, 4, '102È£', 4, '1Ãþ');
+INSERT INTO Room (RoomId, DormitoryId, RoomNo, Capacity, Remark) VALUES (103, 4, '103È£', 4, '1Ãþ');
+INSERT INTO Room (RoomId, DormitoryId, RoomNo, Capacity, Remark) VALUES (104, 4, '104È£', 4, '1Ãþ');
+INSERT INTO Room (RoomId, DormitoryId, RoomNo, Capacity, Remark) VALUES (105, 4, '105È£', 4, '1Ãþ');
+INSERT INTO Room (RoomId, DormitoryId, RoomNo, Capacity, Remark) VALUES (106, 4, '106È£', 4, '1Ãþ');
+INSERT INTO Room (RoomId, DormitoryId, RoomNo, Capacity, Remark) VALUES (107, 4, '107È£', 4, '1Ãþ');
+INSERT INTO Room (RoomId, DormitoryId, RoomNo, Capacity, Remark) VALUES (108, 4, '108È£', 4, '1Ãþ');
+INSERT INTO Room (RoomId, DormitoryId, RoomNo, Capacity, Remark) VALUES (109, 4, '109È£', 4, '1Ãþ');
+INSERT INTO Room (RoomId, DormitoryId, RoomNo, Capacity, Remark) VALUES (110, 4, '110È£', 4, '1Ãþ');
+
+INSERT INTO Room (RoomId, DormitoryId, RoomNo, Capacity, Remark) VALUES (201, 4, '201È£', 4, '2Ãþ');
+INSERT INTO Room (RoomId, DormitoryId, RoomNo, Capacity, Remark) VALUES (202, 4, '202È£', 4, '2Ãþ');
+INSERT INTO Room (RoomId, DormitoryId, RoomNo, Capacity, Remark) VALUES (203, 4, '203È£', 4, '2Ãþ');
+INSERT INTO Room (RoomId, DormitoryId, RoomNo, Capacity, Remark) VALUES (204, 4, '204È£', 4, '2Ãþ');
+INSERT INTO Room (RoomId, DormitoryId, RoomNo, Capacity, Remark) VALUES (205, 4, '205È£', 4, '2Ãþ');
+INSERT INTO Room (RoomId, DormitoryId, RoomNo, Capacity, Remark) VALUES (206, 4, '206È£', 4, '2Ãþ');
+INSERT INTO Room (RoomId, DormitoryId, RoomNo, Capacity, Remark) VALUES (207, 4, '207È£', 4, '2Ãþ');
+INSERT INTO Room (RoomId, DormitoryId, RoomNo, Capacity, Remark) VALUES (208, 4, '208È£', 4, '2Ãþ');
+INSERT INTO Room (RoomId, DormitoryId, RoomNo, Capacity, Remark) VALUES (209, 4, '209È£', 4, '2Ãþ');
+INSERT INTO Room (RoomId, DormitoryId, RoomNo, Capacity, Remark) VALUES (210, 4, '210È£', 4, '2Ãþ');
+
+INSERT INTO Room (RoomId, DormitoryId, RoomNo, Capacity, Remark) VALUES (301, 4, '301È£', 4, '3Ãþ');
+INSERT INTO Room (RoomId, DormitoryId, RoomNo, Capacity, Remark) VALUES (302, 4, '302È£', 4, '3Ãþ');
+INSERT INTO Room (RoomId, DormitoryId, RoomNo, Capacity, Remark) VALUES (303, 4, '303È£', 4, '3Ãþ');
+INSERT INTO Room (RoomId, DormitoryId, RoomNo, Capacity, Remark) VALUES (304, 4, '304È£', 4, '3Ãþ');
+INSERT INTO Room (RoomId, DormitoryId, RoomNo, Capacity, Remark) VALUES (305, 4, '305È£', 4, '3Ãþ');
+INSERT INTO Room (RoomId, DormitoryId, RoomNo, Capacity, Remark) VALUES (306, 4, '306È£', 4, '3Ãþ');
+INSERT INTO Room (RoomId, DormitoryId, RoomNo, Capacity, Remark) VALUES (307, 4, '307È£', 4, '3Ãþ');
+INSERT INTO Room (RoomId, DormitoryId, RoomNo, Capacity, Remark) VALUES (308, 4, '308È£', 4, '3Ãþ');
+INSERT INTO Room (RoomId, DormitoryId, RoomNo, Capacity, Remark) VALUES (309, 4, '309È£', 4, '3Ãþ');
+INSERT INTO Room (RoomId, DormitoryId, RoomNo, Capacity, Remark) VALUES (310, 4, '310È£', 4, '3Ãþ');
+
+INSERT INTO Room (RoomId, DormitoryId, RoomNo, Capacity, Remark) VALUES (401, 4, '401È£', 4, '4Ãþ');
+INSERT INTO Room (RoomId, DormitoryId, RoomNo, Capacity, Remark) VALUES (402, 4, '402È£', 4, '4Ãþ');
+INSERT INTO Room (RoomId, DormitoryId, RoomNo, Capacity, Remark) VALUES (403, 4, '403È£', 4, '4Ãþ');
+INSERT INTO Room (RoomId, DormitoryId, RoomNo, Capacity, Remark) VALUES (404, 4, '404È£', 4, '4Ãþ');
+INSERT INTO Room (RoomId, DormitoryId, RoomNo, Capacity, Remark) VALUES (405, 4, '405È£', 4, '4Ãþ');
+INSERT INTO Room (RoomId, DormitoryId, RoomNo, Capacity, Remark) VALUES (406, 4, '406È£', 4, '4Ãþ');
+INSERT INTO Room (RoomId, DormitoryId, RoomNo, Capacity, Remark) VALUES (407, 4, '407È£', 4, '4Ãþ');
+INSERT INTO Room (RoomId, DormitoryId, RoomNo, Capacity, Remark) VALUES (408, 4, '408È£', 4, '4Ãþ');
+INSERT INTO Room (RoomId, DormitoryId, RoomNo, Capacity, Remark) VALUES (409, 4, '409È£', 4, '4Ãþ');
+INSERT INTO Room (RoomId, DormitoryId, RoomNo, Capacity, Remark) VALUES (410, 4, '410È£', 4, '4Ãþ');
+
+INSERT INTO Room (RoomId, DormitoryId, RoomNo, Capacity, Remark) VALUES (501, 4, '501È£', 4, '5Ãþ');
+INSERT INTO Room (RoomId, DormitoryId, RoomNo, Capacity, Remark) VALUES (502, 4, '502È£', 4, '5Ãþ');
+INSERT INTO Room (RoomId, DormitoryId, RoomNo, Capacity, Remark) VALUES (503, 4, '503È£', 4, '5Ãþ');
+INSERT INTO Room (RoomId, DormitoryId, RoomNo, Capacity, Remark) VALUES (504, 4, '504È£', 4, '5Ãþ');
+INSERT INTO Room (RoomId, DormitoryId, RoomNo, Capacity, Remark) VALUES (505, 4, '505È£', 4, '5Ãþ');
+INSERT INTO Room (RoomId, DormitoryId, RoomNo, Capacity, Remark) VALUES (506, 4, '506È£', 4, '5Ãþ');
+INSERT INTO Room (RoomId, DormitoryId, RoomNo, Capacity, Remark) VALUES (507, 4, '507È£', 4, '5Ãþ');
+INSERT INTO Room (RoomId, DormitoryId, RoomNo, Capacity, Remark) VALUES (508, 4, '508È£', 4, '5Ãþ');
+INSERT INTO Room (RoomId, DormitoryId, RoomNo, Capacity, Remark) VALUES (509, 4, '509È£', 4, '5Ãþ');
+INSERT INTO Room (RoomId, DormitoryId, RoomNo, Capacity, Remark) VALUES (510, 4, '510È£', 4, '5Ãþ');
+
+-- StudentTermResidency (ÀÔ»ç ÀÌ·Â) µ¥ÀÌÅÍ (3¼øÀ§, Student/AcademicTerm ÂüÁ¶)
+INSERT INTO StudentTermResidency (StudentTermResidencyId, StudentId, TermId, AdmissionType, AdmissionDate, Note)
+VALUES (5001, 1001, 202501, '½Å±Ô', TO_DATE('2025-03-01', 'YYYY-MM-DD'), '1ÇÐ±â ÀÔ»ç');
+INSERT INTO StudentTermResidency (StudentTermResidencyId, StudentId, TermId, AdmissionType, AdmissionDate, Note)
+VALUES (5002, 1001, 202503, 'ÀçÀÔ»ç', TO_DATE('2025-09-01', 'YYYY-MM-DD'), '2ÇÐ±â ÀçÀÔ»ç');
+INSERT INTO StudentTermResidency (StudentTermResidencyId, StudentId, TermId, AdmissionType, AdmissionDate, Note)
+VALUES (5003, 1002, 202503, '½Å±Ô', TO_DATE('2025-09-01', 'YYYY-MM-DD'), NULL);
+INSERT INTO StudentTermResidency (StudentTermResidencyId, StudentId, TermId, AdmissionType, AdmissionDate, Note)
+VALUES (5004, 1003, 202503, '½Å±Ô', TO_DATE('2025-09-01', 'YYYY-MM-DD'), NULL);
+INSERT INTO StudentTermResidency (StudentTermResidencyId, StudentId, TermId, AdmissionType, AdmissionDate, Note)
+VALUES (5005, 1004, 202503, '½Å±Ô', TO_DATE('2025-09-01', 'YYYY-MM-DD'), NULL);
+INSERT INTO StudentTermResidency (StudentTermResidencyId, StudentId, TermId, AdmissionType, AdmissionDate, Note)
+VALUES (5006, 1005, 202503, '½Å±Ô', TO_DATE('2025-09-01', 'YYYY-MM-DD'), NULL);
+INSERT INTO StudentTermResidency (StudentTermResidencyId, StudentId, TermId, AdmissionType, AdmissionDate, Note)
+VALUES (5007, 1006, 202503, '½Å±Ô', TO_DATE('2025-09-01', 'YYYY-MM-DD'), 'Áßµµ Åð»ç (2025-10-15)');
+INSERT INTO StudentTermResidency (StudentTermResidencyId, StudentId, TermId, AdmissionType, AdmissionDate, Note)
+VALUES (5008, 1007, 202503, '½Å±Ô', TO_DATE('2025-09-01', 'YYYY-MM-DD'), NULL);
+INSERT INTO StudentTermResidency (StudentTermResidencyId, StudentId, TermId, AdmissionType, AdmissionDate, Note)
+VALUES (5009, 1008, 202503, '½Å±Ô', TO_DATE('2025-09-01', 'YYYY-MM-DD'), NULL);
+
+-- DailyLeaveExemption (¿Ü¹Ú/¸éÁ¦ ½ÅÃ») µ¥ÀÌÅÍ (3¼øÀ§, Student ÂüÁ¶)
+INSERT INTO DailyLeaveExemption (DailyLeaveExemptionId, StudentId, TargetDate, Type, Reason)
+VALUES (8001, 1001, TO_DATE('2025-06-02', 'YYYY-MM-DD'), '¿Ü¹Ú', 'º»°¡ ¹æ¹®');
+INSERT INTO DailyLeaveExemption (DailyLeaveExemptionId, StudentId, TargetDate, Type, Reason)
+VALUES (8002, 1004, TO_DATE('2025-06-02', 'YYYY-MM-DD'), '¸éÁ¦', 'º´¿ø Áø·á');
+INSERT INTO DailyLeaveExemption (DailyLeaveExemptionId, StudentId, TargetDate, Type, Reason)
+VALUES (8003, 1006, TO_DATE('2025-06-02', 'YYYY-MM-DD'), '¸éÁ¦', 'Á¹¾÷ÀÛÇ°');
+INSERT INTO DailyLeaveExemption (DailyLeaveExemptionId, StudentId, TargetDate, Type, Reason)
+VALUES (8004, 1003, TO_DATE('2025-06-03', 'YYYY-MM-DD'), '¸éÁ¦', 'Ãë¾÷ ½ºÅÍµð');
+INSERT INTO DailyLeaveExemption (DailyLeaveExemptionId, StudentId, TargetDate, Type, Reason)
+VALUES (8005, 1002, TO_DATE('2025-06-03', 'YYYY-MM-DD'), '¿Ü¹Ú', 'º»°¡ ¹æ¹®');
+INSERT INTO DailyLeaveExemption (DailyLeaveExemptionId, StudentId, TargetDate, Type, Reason)
+VALUES (8006, 1007, TO_DATE('2025-06-03', 'YYYY-MM-DD'), '¿Ü¹Ú', 'º´¿ø µ¿Çà');
+
+-- Attendance (Á¡È£ °á°ú) µ¥ÀÌÅÍ (3¼øÀ§, Student ÂüÁ¶)
+INSERT INTO Attendance (AttendanceId, StudentId, TargetDate, Status, Memo)
+VALUES (9001, 1001, TO_DATE('2025-06-02', 'YYYY-MM-DD'), '¿Ü¹Ú', NULL);
+INSERT INTO Attendance (AttendanceId, StudentId, TargetDate, Status, Memo)
+VALUES (9002, 1002, TO_DATE('2025-06-02', 'YYYY-MM-DD'), '¹Ì±Í°¡', NULL);
+INSERT INTO Attendance (AttendanceId, StudentId, TargetDate, Status, Memo)
+VALUES (9003, 1004, TO_DATE('2025-06-02', 'YYYY-MM-DD'), '¸éÁ¦', NULL);
+INSERT INTO Attendance (AttendanceId, StudentId, TargetDate, Status, Memo)
+VALUES (9004, 1005, TO_DATE('2025-06-02', 'YYYY-MM-DD'), 'Ãâ¼®', '²À È®ÀÎ');
+INSERT INTO Attendance (AttendanceId, StudentId, TargetDate, Status, Memo)
+VALUES (9005, 1006, TO_DATE('2025-06-02', 'YYYY-MM-DD'), '¸éÁ¦', NULL);
+INSERT INTO Attendance (AttendanceId, StudentId, TargetDate, Status, Memo)
+VALUES (9006, 1001, TO_DATE('2025-06-03', 'YYYY-MM-DD'), 'Ãâ¼®', NULL);
+INSERT INTO Attendance (AttendanceId, StudentId, TargetDate, Status, Memo)
+VALUES (9007, 1002, TO_DATE('2025-06-03', 'YYYY-MM-DD'), '¿Ü¹Ú', NULL);
+INSERT INTO Attendance (AttendanceId, StudentId, TargetDate, Status, Memo)
+VALUES (9008, 1003, TO_DATE('2025-06-03', 'YYYY-MM-DD'), '¸éÁ¦', NULL);
+INSERT INTO Attendance (AttendanceId, StudentId, TargetDate, Status, Memo)
+VALUES (9009, 1004, TO_DATE('2025-06-03', 'YYYY-MM-DD'), '¹Ì±Í°¡', '»çÀ¯ ºÒ¸í');
+INSERT INTO Attendance (AttendanceId, StudentId, TargetDate, Status, Memo)
+VALUES (9010, 1005, TO_DATE('2025-06-03', 'YYYY-MM-DD'), 'Ãâ¼®', NULL);
+INSERT INTO Attendance (AttendanceId, StudentId, TargetDate, Status, Memo)
+VALUES (9011, 1006, TO_DATE('2025-06-03', 'YYYY-MM-DD'), 'Ãâ¼®', 'Åð»çÀÚÁö¸¸ ¹æ¹®');
+INSERT INTO Attendance (AttendanceId, StudentId, TargetDate, Status, Memo)
+VALUES (9012, 1007, TO_DATE('2025-06-03', 'YYYY-MM-DD'), '¿Ü¹Ú', NULL);
+INSERT INTO Attendance (AttendanceId, StudentId, TargetDate, Status, Memo)
+VALUES (9013, 1008, TO_DATE('2025-06-03', 'YYYY-MM-DD'), 'Ãâ¼®', '½Å±Ô ÀÔ»ç»ý');
+
+-- RoomAssignment (È£½Ç ¹èÁ¤) µ¥ÀÌÅÍ (4¼øÀ§, StudentTermResidency/Room ÂüÁ¶)
+-- DormitoryId¿Í RoomId(3ÀÚ¸® È£½Ç ¹øÈ£)¸¦ ¸ðµÎ »ðÀÔÇÕ´Ï´Ù.
+INSERT INTO RoomAssignment (RoomAssignmentId, StudentTermResidencyId, DormitoryId, RoomId, AssignedOn, ReleasedOn, Reason)
+VALUES (7001, 5001, 2, 201, TO_DATE('2025-03-01', 'YYYY-MM-DD'), TO_DATE('2025-06-20', 'YYYY-MM-DD'), '1ÇÐ±â Á¾·á');
+INSERT INTO RoomAssignment (RoomAssignmentId, StudentTermResidencyId, DormitoryId, RoomId, AssignedOn, ReleasedOn, Reason)
+VALUES (7002, 5002, 2, 301, TO_DATE('2025-09-01', 'YYYY-MM-DD'), NULL, '2ÇÐ±â ¹èÁ¤');
+INSERT INTO RoomAssignment (RoomAssignmentId, StudentTermResidencyId, DormitoryId, RoomId, AssignedOn, ReleasedOn, Reason)
+VALUES (7003, 5003, 3, 301, TO_DATE('2025-09-01', 'YYYY-MM-DD'), NULL, '2ÇÐ±â ¹èÁ¤');
+INSERT INTO RoomAssignment (RoomAssignmentId, StudentTermResidencyId, DormitoryId, RoomId, AssignedOn, ReleasedOn, Reason)
+VALUES (7004, 5004, 1, 101, TO_DATE('2025-09-01', 'YYYY-MM-DD'), NULL, '2ÇÐ±â ¹èÁ¤');
+INSERT INTO RoomAssignment (RoomAssignmentId, StudentTermResidencyId, DormitoryId, RoomId, AssignedOn, ReleasedOn, Reason)
+VALUES (7005, 5005, 2, 301, TO_DATE('2025-09-01', 'YYYY-MM-DD'), NULL, '2ÇÐ±â ¹èÁ¤');
+INSERT INTO RoomAssignment (RoomAssignmentId, StudentTermResidencyId, DormitoryId, RoomId, AssignedOn, ReleasedOn, Reason)
+VALUES (7006, 5006, 1, 302, TO_DATE('2025-09-01', 'YYYY-MM-DD'), NULL, '2ÇÐ±â ¹èÁ¤');
+INSERT INTO RoomAssignment (RoomAssignmentId, StudentTermResidencyId, DormitoryId, RoomId, AssignedOn, ReleasedOn, Reason)
+VALUES (7007, 5007, 2, 302, TO_DATE('2025-09-01', 'YYYY-MM-DD'), TO_DATE('2025-10-15', 'YYYY-MM-DD'), 'Áßµµ Åð»ç');
+INSERT INTO RoomAssignment (RoomAssignmentId, StudentTermResidencyId, DormitoryId, RoomId, AssignedOn, ReleasedOn, Reason)
+VALUES (7008, 5008, 4, 102, TO_DATE('2025-09-01', 'YYYY-MM-DD'), NULL, '2ÇÐ±â ¹èÁ¤');
+INSERT INTO RoomAssignment (RoomAssignmentId, StudentTermResidencyId, DormitoryId, RoomId, AssignedOn, ReleasedOn, Reason)
+VALUES (7009, 5009, 3, 202, TO_DATE('2025-09-01', 'YYYY-MM-DD'), NULL, '2ÇÐ±â ¹èÁ¤');
+
+COMMIT;
