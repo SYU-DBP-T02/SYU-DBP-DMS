@@ -60,7 +60,7 @@ namespace SYU_DBP_DMS_1_1
             }
         }
 
-        // ★ 핵심: 룸 카드 동적 생성
+        // ★ 핵심: 룸 카드 동적 생성 ㅁㄴㅇ
         private void LoadRoomCards(string dormId)
         {
             flowRoomPanel.Controls.Clear();
