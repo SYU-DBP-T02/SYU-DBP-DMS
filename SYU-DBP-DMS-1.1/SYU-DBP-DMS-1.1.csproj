@@ -57,6 +57,12 @@
     <Compile Include="Form1.Designer.cs">
       <DependentUpon>Form1.cs</DependentUpon>
     </Compile>
+    <Compile Include="FormTermPopup.cs">
+      <SubType>Form</SubType>
+    </Compile>
+    <Compile Include="FormTermPopup.Designer.cs">
+      <DependentUpon>FormTermPopup.cs</DependentUpon>
+    </Compile>
     <Compile Include="Program.cs" />
     <Compile Include="Properties\AssemblyInfo.cs" />
     <Compile Include="UC_Admin_Settings.cs">
@@ -95,6 +101,12 @@
     <Compile Include="UC_RollCall_Stats.Designer.cs">
       <DependentUpon>UC_RollCall_Stats.cs</DependentUpon>
     </Compile>
+    <Compile Include="UC_RoomCard.cs">
+      <SubType>UserControl</SubType>
+    </Compile>
+    <Compile Include="UC_RoomCard.Designer.cs">
+      <DependentUpon>UC_RoomCard.cs</DependentUpon>
+    </Compile>
     <Compile Include="UC_Student.cs">
       <SubType>UserControl</SubType>
     </Compile>
@@ -130,6 +142,9 @@
     </EmbeddedResource>
     <EmbeddedResource Include="UC_RollCall_Stats.resx">
       <DependentUpon>UC_RollCall_Stats.cs</DependentUpon>
+    </EmbeddedResource>
+    <EmbeddedResource Include="UC_RoomCard.resx">
+      <DependentUpon>UC_RoomCard.cs</DependentUpon>
     </EmbeddedResource>
     <EmbeddedResource Include="UC_Student.resx">
       <DependentUpon>UC_Student.cs</DependentUpon>
