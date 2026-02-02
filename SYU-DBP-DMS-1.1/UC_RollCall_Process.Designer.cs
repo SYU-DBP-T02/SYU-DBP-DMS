@@ -104,6 +104,8 @@
             this.gridRollCall.RowHeadersWidth = 62;
             this.gridRollCall.Size = new System.Drawing.Size(1363, 820);
             this.gridRollCall.TabIndex = 0;
+            this.gridRollCall.CellValueChanged += new System.Windows.Forms.DataGridViewCellEventHandler(this.gridRollCall_CellValueChanged);
+            this.gridRollCall.CurrentCellDirtyStateChanged += new System.EventHandler(this.gridRollCall_CurrentCellDirtyStateChanged);
             // 
             // colRoomNo
             // 

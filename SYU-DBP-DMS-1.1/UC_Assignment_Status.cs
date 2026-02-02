@@ -1,8 +1,8 @@
 ﻿using System;
 using System.Data;
 using System.Drawing;
-using System.Linq;
 using System.Windows.Forms;
+using Oracle.DataAccess.Client; // 추가
 
 namespace SYU_DBP_DMS_1_1
 {
@@ -20,9 +20,25 @@ namespace SYU_DBP_DMS_1_1
             this.dbc = db;
             if (this.dbc != null)
             {
+                lblDate.Text = DateTime.Now.ToString("yyyy년 MM월 dd일 (ddd) 기준");
+                LoadDormitoryCombo();
+            }
+        }
+
+        private void LoadDormitoryCombo()
+        {
+            try
+            {
+                string sql = "SELECT DormitoryId, Name FROM Dormitory ORDER BY Name";
+                DataTable dt = dbc.DB_ExecuteReader(sql);
+
                 cmbDormitory.DisplayMember = "Name";
                 cmbDormitory.ValueMember = "DormitoryId";
-                cmbDormitory.DataSource = new DataView(this.dbc.DormitoryTable);
+                cmbDormitory.DataSource = dt;
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show("기숙사 목록 로드 실패: " + ex.Message);
             }
         }
 
@@ -30,85 +46,112 @@ namespace SYU_DBP_DMS_1_1
         {
             if (cmbDormitory.SelectedValue != null)
             {
-                LoadStatusCards(cmbDormitory.SelectedValue.ToString());
+                if (long.TryParse(cmbDormitory.SelectedValue.ToString(), out long dormId))
+                {
+                    LoadStatusCards(dormId);
+                }
             }
         }
 
-        private void LoadStatusCards(string dormId)
+        private void LoadStatusCards(long dormId)
         {
             flowStatusPanel.Controls.Clear();
             flowStatusPanel.SuspendLayout();
 
-            DataRow[] rooms = dbc.RoomTable.Select($"DormitoryId = {dormId}", "RoomNo ASC");
-            string today = DateTime.Now.ToString("yyyy-MM-dd"); // 오늘 날짜 기준
-
-            foreach (DataRow room in rooms)
+            try
             {
-                string roomId = room["RoomId"].ToString();
-                string roomNo = room["RoomNo"].ToString();
-                int capacity = Convert.ToInt32(room["Capacity"]);
+                // [수정] 매개변수화 SELECT
+                string roomSql = "SELECT RoomId, RoomNo, Capacity FROM Room WHERE DormitoryId = :dormId ORDER BY RoomNo";
+                OracleParameter[] p1 = { new OracleParameter("dormId", dormId) };
+                DataTable dtRooms = dbc.DB_ExecuteReader(roomSql, p1);
 
-                // ★ 복합 쿼리 (LINQ)
-                // 학생 정보 + 금일 외박 신청(DailyLeaveExemption) + 금일 점호(Attendance)
-                // (DBClass의 DataSet이 모두 로드되어 있다고 가정)
+                // [수정] 매개변수화 SELECT (JOIN)
+                string occupantSql = @"
+                    SELECT 
+                        RA.RoomId,
+                        S.StudentId,
+                        S.Name,
+                        S.StudentNo,
+                        CASE 
+                            WHEN DLE.Type IS NOT NULL THEN DLE.Type   
+                            WHEN A.Status = '미귀가' THEN '미귀가'     
+                            ELSE '재실'                               
+                        END AS StatusDisplay
+                    FROM RoomAssignment RA
+                    JOIN StudentTermResidency STR ON RA.StudentTermResidencyId = STR.StudentTermResidencyId
+                    JOIN Student S ON STR.StudentId = S.StudentId
+                    LEFT JOIN DailyLeaveExemption DLE 
+                        ON S.StudentId = DLE.StudentId AND DLE.TargetDate = TRUNC(SYSDATE)
+                    LEFT JOIN Attendance A 
+                        ON S.StudentId = A.StudentId AND A.TargetDate = TRUNC(SYSDATE)
+                    WHERE RA.DormitoryId = :dormId 
+                      AND RA.ReleasedOn IS NULL";
 
-                var query = from ra in dbc.RoomAssignmentTable.AsEnumerable()
-                            join str in dbc.StudentTermResidencyTable.AsEnumerable() on ra.Field<long>("StudentTermResidencyId") equals str.Field<long>("StudentTermResidencyId")
-                            join s in dbc.StudentTable.AsEnumerable() on str.Field<long>("StudentId") equals s.Field<long>("StudentId")
-                            // Left Join 외박
-                            join dle in dbc.DailyLeaveExemptionTable.AsEnumerable()
-                                on new { Id = s.Field<long>("StudentId"), Date = DateTime.Parse(today) }
-                                equals new { Id = dle.Field<long>("StudentId"), Date = dle.Field<DateTime>("TargetDate") } into dleGroup
-                            from subDle in dleGroup.DefaultIfEmpty()
-                                // Left Join 점호
-                            join att in dbc.AttendanceTable.AsEnumerable()
-                                on new { Id = s.Field<long>("StudentId"), Date = DateTime.Parse(today) }
-                                equals new { Id = att.Field<long>("StudentId"), Date = att.Field<DateTime>("TargetDate") } into attGroup
-                            from subAtt in attGroup.DefaultIfEmpty()
+                OracleParameter[] p2 = { new OracleParameter("dormId", dormId) };
+                DataTable dtOccupants = dbc.DB_ExecuteReader(occupantSql, p2);
 
-                            where ra.Field<long>("RoomId") == long.Parse(roomId) && ra.IsNull("ReleasedOn")
-                            select new
-                            {
-                                StudentId = s["StudentId"],
-                                Name = s["Name"],
-                                // 상태 우선순위 결정: 외박신청 > 점호결과(미귀가) > 일반
-                                StatusDisplay = (subDle != null) ? subDle["Type"].ToString() :
-                                                (subAtt != null && subAtt["Status"].ToString() == "미귀가") ? "미귀가" : "재실"
-                            };
-
-                DataTable dtOccupants = new DataTable();
-                dtOccupants.Columns.Add("StudentId");
-                dtOccupants.Columns.Add("Name");
-                dtOccupants.Columns.Add("StatusDisplay");
-
-                foreach (var item in query)
+                foreach (DataRow roomRow in dtRooms.Rows)
                 {
-                    dtOccupants.Rows.Add(item.StudentId, item.Name, item.StatusDisplay);
+                    string roomId = roomRow["RoomId"].ToString();
+                    string roomNo = roomRow["RoomNo"].ToString();
+                    int capacity = Convert.ToInt32(roomRow["Capacity"]);
+
+                    DataRow[] occupants = dtOccupants.Select($"RoomId = {roomId}");
+
+                    UC_RoomCard card = new UC_RoomCard();
+                    card.SetRoomData(roomId, roomNo, capacity, occupants, false);
+                    card.OnBedClicked += Card_OnBedClicked;
+
+                    flowStatusPanel.Controls.Add(card);
                 }
-
-                UC_RoomCard card = new UC_RoomCard();
-                // isManageMode = false (현황 모드: 상태에 따라 색상이 변함)
-                card.SetRoomData(roomId, roomNo, capacity, dtOccupants.Select(), false);
-
-                // 클릭 시 상세 정보 팝업
-                card.OnBedClicked += (rId, bedIdx, sId) =>
-                {
-                    if (!string.IsNullOrEmpty(sId)) ShowStudentDetail(sId);
-                };
-
-                flowStatusPanel.Controls.Add(card);
             }
-
-            flowStatusPanel.ResumeLayout();
+            catch (Exception ex)
+            {
+                MessageBox.Show("현황 조회 실패: " + ex.Message);
+            }
+            finally
+            {
+                flowStatusPanel.ResumeLayout();
+            }
         }
 
-        private void ShowStudentDetail(string studentId)
+        private void Card_OnBedClicked(string roomId, int bedIndex, string currentStudentId)
         {
-            long id = long.Parse(studentId);
-            DataRow s = dbc.StudentTable.Select($"StudentId = {id}").FirstOrDefault();
-            if (s != null)
+            if (string.IsNullOrEmpty(currentStudentId)) return;
+
+            try
             {
-                MessageBox.Show($"[학생 상세 정보]\n\n학번: {s["StudentNo"]}\n이름: {s["Name"]}\n학과: {s["Department"]}\n전화: {s["Phone"]}", "학생 정보");
+                long studentId = Convert.ToInt64(currentStudentId);
+                // [수정] 매개변수화
+                string sql = "SELECT StudentNo, Name, Department, Phone, Status FROM Student WHERE StudentId = :id";
+                OracleParameter[] p = { new OracleParameter("id", studentId) };
+
+                DataTable dt = dbc.DB_ExecuteReader(sql, p);
+
+                if (dt.Rows.Count > 0)
+                {
+                    DataRow row = dt.Rows[0];
+                    string info = $"[학생 상세 정보]\n\n" +
+                                  $"학번: {row["StudentNo"]}\n" +
+                                  $"이름: {row["Name"]}\n" +
+                                  $"학과: {row["Department"]}\n" +
+                                  $"전화: {row["Phone"]}\n" +
+                                  $"상태: {row["Status"]}";
+
+                    MessageBox.Show(info, "학생 정보", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                }
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show("학생 정보 조회 오류: " + ex.Message);
+            }
+        }
+
+        public void RefreshData()
+        {
+            if (cmbDormitory.SelectedValue != null && long.TryParse(cmbDormitory.SelectedValue.ToString(), out long dormId))
+            {
+                LoadStatusCards(dormId);
             }
         }
     }

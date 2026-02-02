@@ -12,7 +12,6 @@ namespace SYU_DBP_DMS_1_1
         public DateTime StartDate { get; private set; }
         public DateTime EndDate { get; private set; }
 
-        // 수정 모드일 때 기존 키값 보호용
         private bool isEditMode = false;
 
         public FormTermPopup()
@@ -21,7 +20,6 @@ namespace SYU_DBP_DMS_1_1
             UpdatePreview();
         }
 
-        // 수정 시 호출되는 생성자
         public FormTermPopup(int year, string termCode, DateTime start, DateTime end) : this()
         {
             isEditMode = true;
@@ -29,7 +27,6 @@ namespace SYU_DBP_DMS_1_1
             dtpStart.Value = start;
             dtpEnd.Value = end;
 
-            // TermCode 역매핑 (S1 -> 콤보박스 인덱스 0)
             switch (termCode)
             {
                 case "S1": cmbSemester.SelectedIndex = 0; break;
@@ -38,12 +35,10 @@ namespace SYU_DBP_DMS_1_1
                 case "WIN": cmbSemester.SelectedIndex = 3; break;
             }
 
-            // 수정 시에는 키값(년도, 학기) 변경 불가하도록 막음 (무결성 유지)
             numYear.Enabled = false;
             cmbSemester.Enabled = false;
         }
 
-        // 입력값 변경 시 미리보기 업데이트
         private void InputChanged(object sender, EventArgs e)
         {
             UpdatePreview();
@@ -61,7 +56,6 @@ namespace SYU_DBP_DMS_1_1
             int suffix = 0;
             code = "";
 
-            // 콤보박스 순서: 1학기, 여름, 2학기, 겨울
             switch (cmbSemester.SelectedIndex)
             {
                 case 0: suffix = 1; code = "S1"; break;
@@ -71,7 +65,6 @@ namespace SYU_DBP_DMS_1_1
                 default: suffix = 1; code = "S1"; break;
             }
 
-            // 예: 2025 * 100 + 1 = 202501
             id = year * 100 + suffix;
         }
 
@@ -80,11 +73,10 @@ namespace SYU_DBP_DMS_1_1
             if (dtpStart.Value > dtpEnd.Value)
             {
                 MessageBox.Show("종료일이 시작일보다 빠를 수 없습니다.");
-                this.DialogResult = DialogResult.None; // 닫기 방지
+                this.DialogResult = DialogResult.None;
                 return;
             }
 
-            // 최종 값 세팅
             CalculateTermInfo(out int id, out string code);
             this.Year = (int)numYear.Value;
             this.TermId = id;

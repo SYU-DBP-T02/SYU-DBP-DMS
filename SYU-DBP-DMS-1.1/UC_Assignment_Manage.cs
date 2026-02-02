@@ -1,8 +1,9 @@
 ﻿using System;
 using System.Data;
 using System.Drawing;
-using System.Linq;
+using System.Linq; // LINQ namespace but strictly not using LINQ methods in logic
 using System.Windows.Forms;
+using Oracle.DataAccess.Client; // 추가
 
 namespace SYU_DBP_DMS_1_1
 {
@@ -14,10 +15,27 @@ namespace SYU_DBP_DMS_1_1
         {
             InitializeComponent();
 
-            // 그리드 다중 선택 설정
             gridStudents.SelectionMode = DataGridViewSelectionMode.FullRowSelect;
             gridStudents.MultiSelect = true;
             gridStudents.RowHeadersVisible = false;
+            gridStudents.ReadOnly = true;
+            gridStudents.AutoSizeColumnsMode = DataGridViewAutoSizeColumnsMode.Fill;
+
+            this.VisibleChanged += UC_Assignment_Manage_VisibleChanged;
+        }
+
+        private void UC_Assignment_Manage_VisibleChanged(object sender, EventArgs e)
+        {
+            if (this.Visible && dbc != null)
+            {
+                LoadStudentList();
+
+                if (cmbDormitory.SelectedValue != null &&
+                    long.TryParse(cmbDormitory.SelectedValue.ToString(), out long dormId))
+                {
+                    LoadRoomCards(dormId);
+                }
+            }
         }
 
         public void Init(DBClass db)
@@ -25,29 +43,67 @@ namespace SYU_DBP_DMS_1_1
             this.dbc = db;
             if (this.dbc != null)
             {
-                // 1. 기숙사 콤보박스 로드
+                LoadDormitoryCombo();
+                LoadStudentList();
+            }
+        }
+
+        private void LoadDormitoryCombo()
+        {
+            try
+            {
+                string sql = "SELECT DormitoryId, Name FROM Dormitory ORDER BY Name";
+                DataTable dt = dbc.DB_ExecuteReader(sql);
+
+                cmbDormitory.SelectedIndexChanged -= cmbDormitory_SelectedIndexChanged;
+
                 cmbDormitory.DisplayMember = "Name";
                 cmbDormitory.ValueMember = "DormitoryId";
-                cmbDormitory.DataSource = new DataView(this.dbc.DormitoryTable);
+                cmbDormitory.DataSource = dt;
 
-                // 2. 학생 목록 로드 (입사 상태인 학생만)
-                LoadStudentList();
+                cmbDormitory.SelectedIndexChanged += cmbDormitory_SelectedIndexChanged;
+
+                if (cmbDormitory.Items.Count > 0)
+                {
+                    cmbDormitory.SelectedIndex = 0;
+                }
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show("기숙사 목록 로드 실패: " + ex.Message);
             }
         }
 
         private void LoadStudentList()
         {
-            if (this.dbc.StudentTable != null)
+            try
             {
-                this.dbc.StudentTable.DefaultView.RowFilter = "Status = '입사'";
-                gridStudents.DataSource = this.dbc.StudentTable.DefaultView;
+                string sql = @"
+                    SELECT S.StudentId, S.StudentNo, S.Name, S.Department, S.Gender 
+                    FROM Student S
+                    WHERE S.Status = '입사' 
+                      AND S.IsDeleted = 0
+                      AND S.StudentId NOT IN (
+                          SELECT STR.StudentId
+                          FROM RoomAssignment RA
+                          JOIN StudentTermResidency STR ON RA.StudentTermResidencyId = STR.StudentTermResidencyId
+                          WHERE RA.ReleasedOn IS NULL
+                      )
+                    ORDER BY S.Name ASC";
 
-                // 컬럼 정리
-                string[] hiddenCols = { "StudentId", "Remark", "CreatedAt", "UpdatedAt", "IsDeleted", "Phone" };
-                foreach (string col in hiddenCols)
-                {
-                    if (gridStudents.Columns.Contains(col)) gridStudents.Columns[col].Visible = false;
-                }
+                DataTable dt = dbc.DB_ExecuteReader(sql);
+                gridStudents.DataSource = dt;
+
+                if (gridStudents.Columns.Contains("StudentId")) gridStudents.Columns["StudentId"].Visible = false;
+
+                if (gridStudents.Columns.Contains("StudentNo")) gridStudents.Columns["StudentNo"].HeaderText = "학번";
+                if (gridStudents.Columns.Contains("Name")) gridStudents.Columns["Name"].HeaderText = "이름";
+                if (gridStudents.Columns.Contains("Department")) gridStudents.Columns["Department"].HeaderText = "학과";
+                if (gridStudents.Columns.Contains("Gender")) gridStudents.Columns["Gender"].HeaderText = "성별";
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show("학생 목록 로드 실패: " + ex.Message);
             }
         }
 
@@ -55,81 +111,76 @@ namespace SYU_DBP_DMS_1_1
         {
             if (cmbDormitory.SelectedValue != null)
             {
-                string dormId = cmbDormitory.SelectedValue.ToString();
-                LoadRoomCards(dormId);
+                if (long.TryParse(cmbDormitory.SelectedValue.ToString(), out long dormId))
+                {
+                    LoadRoomCards(dormId);
+                }
             }
         }
 
-        // ★ 핵심: 룸 카드 동적 생성 ㅁㄴㅇ
-        private void LoadRoomCards(string dormId)
+        private void LoadRoomCards(long dormId)
         {
             flowRoomPanel.Controls.Clear();
             flowRoomPanel.SuspendLayout();
 
-            // 1. 해당 기숙사의 호실 목록 필터링
-            DataRow[] rooms = dbc.RoomTable.Select($"DormitoryId = {dormId}", "RoomNo ASC");
-
-            foreach (DataRow room in rooms)
+            try
             {
-                string roomId = room["RoomId"].ToString();
-                string roomNo = room["RoomNo"].ToString();
-                int capacity = Convert.ToInt32(room["Capacity"]);
+                // [수정] 매개변수화 SELECT
+                string roomSql = "SELECT RoomId, RoomNo, Capacity FROM Room WHERE DormitoryId = :dormId ORDER BY RoomNo";
+                OracleParameter[] rParams = { new OracleParameter("dormId", dormId) };
+                DataTable dtRooms = dbc.DB_ExecuteReader(roomSql, rParams);
 
-                // 2. 현재 방에 살고 있는 학생 찾기 (LINQ Join)
-                // RoomAssignment(ReleasedOn IS NULL) JOIN StudentTermResidency JOIN Student
-                var occupantsQuery = from ra in dbc.RoomAssignmentTable.AsEnumerable()
-                                     join str in dbc.StudentTermResidencyTable.AsEnumerable()
-                                        on ra.Field<long>("StudentTermResidencyId") equals str.Field<long>("StudentTermResidencyId")
-                                     join s in dbc.StudentTable.AsEnumerable()
-                                        on str.Field<long>("StudentId") equals s.Field<long>("StudentId")
-                                     where ra.Field<long>("RoomId") == long.Parse(roomId)
-                                        && ra.IsNull("ReleasedOn")
-                                     select new
-                                     {
-                                         StudentId = s["StudentId"],
-                                         Name = s["Name"],
-                                         StatusDisplay = s["Status"] // 관리 모드에선 단순 상태만 표시
-                                     };
+                string occupantSql = @"
+                    SELECT 
+                        RA.RoomId, 
+                        S.StudentId, 
+                        S.Name, 
+                        S.Status AS StatusDisplay
+                    FROM RoomAssignment RA
+                    JOIN StudentTermResidency STR ON RA.StudentTermResidencyId = STR.StudentTermResidencyId
+                    JOIN Student S ON STR.StudentId = S.StudentId
+                    WHERE RA.DormitoryId = :dormId 
+                      AND RA.ReleasedOn IS NULL";
 
-                // DataTable로 변환 (UC_RoomCard에 넘기기 위함)
-                DataTable dtOccupants = new DataTable();
-                dtOccupants.Columns.Add("StudentId");
-                dtOccupants.Columns.Add("Name");
-                dtOccupants.Columns.Add("StatusDisplay");
+                // 파라미터는 한번 사용된 후 Dispose 되지 않으므로 새로 생성하거나 재사용 가능
+                OracleParameter[] oParams = { new OracleParameter("dormId", dormId) };
+                DataTable dtOccupants = dbc.DB_ExecuteReader(occupantSql, oParams);
 
-                foreach (var item in occupantsQuery)
+                foreach (DataRow roomRow in dtRooms.Rows)
                 {
-                    dtOccupants.Rows.Add(item.StudentId, item.Name, item.StatusDisplay);
+                    string roomId = roomRow["RoomId"].ToString();
+                    string rawRoomNo = roomRow["RoomNo"].ToString();
+                    string roomNo = rawRoomNo.Replace("호", "");
+                    int capacity = Convert.ToInt32(roomRow["Capacity"]);
+
+                    DataRow[] occupants = dtOccupants.Select($"RoomId = {roomId}");
+
+                    UC_RoomCard card = new UC_RoomCard();
+                    card.SetRoomData(roomId, roomNo, capacity, occupants, true);
+                    card.OnBedClicked += Card_OnBedClicked;
+
+                    flowRoomPanel.Controls.Add(card);
                 }
-
-                // 3. 카드 컨트롤 생성
-                UC_RoomCard card = new UC_RoomCard();
-                card.SetRoomData(roomId, roomNo, capacity, dtOccupants.Select(), true);
-
-                // 이벤트 연결
-                card.OnBedClicked += Card_OnBedClicked;
-
-                flowRoomPanel.Controls.Add(card);
             }
-
-            flowRoomPanel.ResumeLayout();
+            catch (Exception ex)
+            {
+                MessageBox.Show("호실 정보 로드 실패: " + ex.Message);
+            }
+            finally
+            {
+                flowRoomPanel.ResumeLayout();
+            }
         }
 
-        // ★ 침대 클릭 이벤트 핸들러
         private void Card_OnBedClicked(string roomId, int bedIndex, string currentStudentId)
         {
-            // Case 1: 빈 자리 클릭 -> 배정
             if (string.IsNullOrEmpty(currentStudentId))
             {
                 if (gridStudents.SelectedRows.Count == 0)
                 {
-                    MessageBox.Show("왼쪽 목록에서 배정할 학생을 선택해주세요.");
+                    MessageBox.Show("배정할 학생을 선택해주세요.");
                     return;
                 }
-
-                // 선택된 학생 한 명만 배정 (여러 명 선택했어도 클릭한 침대는 하나이므로)
-                // ※ 기획에 따라 '클릭한 방에 선택한 학생들을 차례로 채워넣기'로 확장 가능
-                // 여기서는 '가장 상단의 선택된 1명'을 배정하는 로직으로 구현
 
                 DataGridViewRow selectedRow = gridStudents.SelectedRows[0];
                 string studentName = selectedRow.Cells["Name"].Value.ToString();
@@ -140,14 +191,17 @@ namespace SYU_DBP_DMS_1_1
                     AssignStudent(roomId, studentId);
                 }
             }
-            // Case 2: 사람 있는 자리 클릭 -> 배정 취소(퇴실)
             else
             {
                 long studId = long.Parse(currentStudentId);
-                DataRow studentRow = dbc.StudentTable.Select($"StudentId = {studId}").FirstOrDefault();
-                string name = studentRow != null ? studentRow["Name"].ToString() : "학생";
 
-                if (MessageBox.Show($"'{name}' 학생의 배정을 취소(퇴실 처리)하시겠습니까?", "퇴실", MessageBoxButtons.YesNo, MessageBoxIcon.Warning) == DialogResult.Yes)
+                // [수정] 매개변수화
+                string nameSql = "SELECT Name FROM Student WHERE StudentId = :id";
+                DataTable dt = dbc.DB_ExecuteReader(nameSql, new OracleParameter[] { new OracleParameter("id", studId) });
+
+                string name = dt.Rows.Count > 0 ? dt.Rows[0][0].ToString() : "학생";
+
+                if (MessageBox.Show($"'{name}' 학생의 배정을 취소(퇴실)하시겠습니까?", "퇴실", MessageBoxButtons.YesNo, MessageBoxIcon.Warning) == DialogResult.Yes)
                 {
                     UnassignStudent(studId);
                 }
@@ -158,54 +212,93 @@ namespace SYU_DBP_DMS_1_1
         {
             try
             {
-                // 입사 이력 확인
-                DataRow[] resRows = dbc.StudentTermResidencyTable.Select($"StudentId = {studentId}");
-                if (resRows.Length == 0)
+                // 1. 최신 입사 이력 조회
+                // [수정] 매개변수화
+                string resSql = "SELECT StudentTermResidencyId FROM (SELECT StudentTermResidencyId FROM StudentTermResidency WHERE StudentId = :id ORDER BY AdmissionDate DESC) WHERE ROWNUM = 1";
+                OracleParameter[] p1 = { new OracleParameter("id", studentId) };
+                DataTable dtRes = dbc.DB_ExecuteReader(resSql, p1);
+
+                if (dtRes.Rows.Count == 0)
                 {
-                    MessageBox.Show("입사 이력이 없는 학생입니다.");
+                    MessageBox.Show("선택한 학생의 입사 이력(Residency)이 없습니다.\n먼저 학생 관리 탭에서 입사 이력을 등록해주세요.");
                     return;
                 }
-                long resId = Convert.ToInt64(resRows[resRows.Length - 1]["StudentTermResidencyId"]);
+                long resId = Convert.ToInt64(dtRes.Rows[0][0]);
 
-                // 중복 배정 확인
-                DataRow[] exists = dbc.RoomAssignmentTable.Select($"StudentTermResidencyId = {resId} AND ReleasedOn IS NULL");
-                if (exists.Length > 0)
+                // 2. 중복 확인
+                string checkSql = "SELECT COUNT(*) FROM RoomAssignment WHERE StudentTermResidencyId = :resId AND ReleasedOn IS NULL";
+                OracleParameter[] p2 = { new OracleParameter("resId", resId) };
+                DataTable dtCheck = dbc.DB_ExecuteReader(checkSql, p2);
+
+                if (Convert.ToInt32(dtCheck.Rows[0][0]) > 0)
                 {
                     MessageBox.Show("이미 배정된 학생입니다.");
                     return;
                 }
 
-                // Insert
-                DataRow newRow = dbc.RoomAssignmentTable.NewRow();
-                newRow["StudentTermResidencyId"] = resId;
-                newRow["RoomId"] = long.Parse(roomId);
-                newRow["AssignedOn"] = DateTime.Now;
-                dbc.RoomAssignmentTable.Rows.Add(newRow);
-                dbc.UpdateChanges("RoomAssignment");
+                // 3. 배정 INSERT
+                string idSql = "SELECT NVL(MAX(RoomAssignmentId), 0) + 1 FROM RoomAssignment";
+                DataTable dtId = dbc.DB_ExecuteReader(idSql);
+                long newAssignId = Convert.ToInt64(dtId.Rows[0][0]);
+                long dormId = Convert.ToInt64(cmbDormitory.SelectedValue);
 
-                // UI 갱신 (현재 기숙사 다시 로드)
-                LoadRoomCards(cmbDormitory.SelectedValue.ToString());
+                // [수정] 매개변수화 INSERT
+                string insertSql = @"
+                    INSERT INTO RoomAssignment (RoomAssignmentId, StudentTermResidencyId, DormitoryId, RoomId, AssignedOn, CreatedAt)
+                    VALUES (:assignId, :resId, :dormId, :roomId, SYSDATE, SYSDATE)";
+
+                OracleParameter[] p3 = {
+                    new OracleParameter("assignId", newAssignId),
+                    new OracleParameter("resId", resId),
+                    new OracleParameter("dormId", dormId),
+                    new OracleParameter("roomId", roomId)
+                };
+
+                dbc.DB_ExecuteNonQuery(insertSql, p3);
+
+                LoadRoomCards(dormId);
+                LoadStudentList();
             }
             catch (Exception ex) { MessageBox.Show("오류: " + ex.Message); }
         }
 
+        public void RefreshData()
+        {
+            // 1. 배정 대기 학생 명단 갱신
+            LoadStudentList();
+
+            // 2. 현재 선택된 기숙사 방 현황도 갱신 (선택 사항)
+            if (cmbDormitory.SelectedValue != null &&
+                long.TryParse(cmbDormitory.SelectedValue.ToString(), out long dormId))
+            {
+                LoadRoomCards(dormId);
+            }
+        }
         private void UnassignStudent(long studentId)
         {
             try
             {
-                // 현재 배정 정보 찾기
-                // Join을 통해 RoomAssignmentId를 찾아야 함
-                var query = from ra in dbc.RoomAssignmentTable.AsEnumerable()
-                            join str in dbc.StudentTermResidencyTable.AsEnumerable() on ra.Field<long>("StudentTermResidencyId") equals str.Field<long>("StudentTermResidencyId")
-                            where str.Field<long>("StudentId") == studentId && ra.IsNull("ReleasedOn")
-                            select ra;
+                // [수정] 매개변수화
+                string findSql = @"
+                    SELECT RA.RoomAssignmentId 
+                    FROM RoomAssignment RA
+                    JOIN StudentTermResidency STR ON RA.StudentTermResidencyId = STR.StudentTermResidencyId
+                    WHERE STR.StudentId = :id AND RA.ReleasedOn IS NULL";
 
-                DataRow assignRow = query.FirstOrDefault();
-                if (assignRow != null)
+                DataTable dt = dbc.DB_ExecuteReader(findSql, new OracleParameter[] { new OracleParameter("id", studentId) });
+
+                if (dt.Rows.Count > 0)
                 {
-                    assignRow["ReleasedOn"] = DateTime.Now;
-                    dbc.UpdateChanges("RoomAssignment");
-                    LoadRoomCards(cmbDormitory.SelectedValue.ToString());
+                    long assignId = Convert.ToInt64(dt.Rows[0][0]);
+
+                    // [수정] 매개변수화 UPDATE
+                    string updateSql = "UPDATE RoomAssignment SET ReleasedOn = SYSDATE, UpdatedAt = SYSDATE WHERE RoomAssignmentId = :assignId";
+                    dbc.DB_ExecuteNonQuery(updateSql, new OracleParameter[] { new OracleParameter("assignId", assignId) });
+
+                    long dormId = Convert.ToInt64(cmbDormitory.SelectedValue);
+
+                    LoadRoomCards(dormId);
+                    LoadStudentList();
                 }
             }
             catch (Exception ex) { MessageBox.Show("오류: " + ex.Message); }

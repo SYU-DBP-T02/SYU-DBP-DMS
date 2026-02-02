@@ -1,5 +1,4 @@
-﻿// 네임스페이스가 새 프로젝트 이름으로 변경되었습니다.
-namespace SYU_DBP_DMS_1_1
+﻿namespace SYU_DBP_DMS_1_1
 {
     partial class Form1
     {
@@ -299,6 +298,7 @@ namespace SYU_DBP_DMS_1_1
             this.Name = "Form1";
             this.StartPosition = System.Windows.Forms.FormStartPosition.CenterScreen;
             this.Text = "기숙사 통합 관리 시스템";
+            this.WindowState = System.Windows.Forms.FormWindowState.Maximized;
             this.FormClosing += new System.Windows.Forms.FormClosingEventHandler(this.Form1_FormClosing);
             this.Load += new System.EventHandler(this.Form1_Load);
             this.splitMain.Panel1.ResumeLayout(false);
@@ -331,7 +331,8 @@ namespace SYU_DBP_DMS_1_1
         private System.Windows.Forms.Button btnRollCallProcess;
         private System.Windows.Forms.Button btnRollCallStats;
 
-        // 5. 7개의 UserControl 변수 선언 (네임스페이스 변경)
+        // 5. 7개의 UserControl 변수 선언
+        // (네임스페이스 SYU_DBP_DMS_1_1 내에 해당 클래스들이 존재해야 함)
         private UC_Admin_Settings uc_Admin_Settings1;
         private UC_Student uc_Student1;
         private UC_Assignment_Status uc_Assignment_Status1;

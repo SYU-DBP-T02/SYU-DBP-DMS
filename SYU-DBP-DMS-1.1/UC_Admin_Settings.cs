@@ -1,6 +1,7 @@
 ﻿using System;
 using System.Data;
 using System.Windows.Forms;
+using Oracle.DataAccess.Client; // 추가
 
 namespace SYU_DBP_DMS_1_1
 {
@@ -18,40 +19,26 @@ namespace SYU_DBP_DMS_1_1
             this.dbc = db;
             if (this.dbc != null)
             {
-                // 1. 학기 관리 (읽기 전용, 팝업 사용)
                 LoadTermGrid();
-
-                // 2. 기숙사동 관리 (그리드 직접 편집)
-                gridDormitories.DataSource = this.dbc.DormitoryTable;
-
-                // 3. 호실 관리 (그리드 직접 편집)
-                gridRooms.DataSource = this.dbc.RoomTable;
-
-                // 호실 관리 탭의 콤보박스 초기화
-                cmbSelectDormForRoom.DisplayMember = "Name";
-                cmbSelectDormForRoom.ValueMember = "DormitoryId";
-                // 뷰를 사용하여 메인 커서 위치에 영향을 주지 않도록 함
-                cmbSelectDormForRoom.DataSource = new DataView(this.dbc.DormitoryTable);
-
-                // 호실 추가 시 자동으로 기숙사ID 입력되도록 이벤트 연결
-                gridRooms.DefaultValuesNeeded += GridRooms_DefaultValuesNeeded;
+                LoadDormitoryGrid();
+                LoadDormitoryCombo();
             }
         }
 
-        // --- [Tab 1] 학기 관리 로직 ---
+        #region [1] 학기(Term) 관리 로직
 
         private void LoadTermGrid()
         {
-            if (this.dbc.AcademicTermTable != null)
+            try
             {
-                // 최신 학기가 위로 오도록 정렬
-                this.dbc.AcademicTermTable.DefaultView.Sort = "TermId DESC";
-                gridTerms.DataSource = this.dbc.AcademicTermTable.DefaultView;
+                string sql = "SELECT TermId, Year, TermCode, StartDate, EndDate FROM AcademicTerm ORDER BY TermId DESC";
+                DataTable dt = dbc.DB_ExecuteReader(sql);
+                gridTerms.DataSource = dt;
             }
+            catch (Exception ex) { MessageBox.Show(ex.Message); }
         }
 
-        // 1-1. 신규 학기 등록
-        private void btnTermNew_Click(object sender, EventArgs e)
+        private void tsmiTermAdd_Click(object sender, EventArgs e)
         {
             using (FormTermPopup popup = new FormTermPopup())
             {
@@ -59,183 +46,241 @@ namespace SYU_DBP_DMS_1_1
                 {
                     try
                     {
-                        // 중복 방지 체크
-                        DataRow[] exist = dbc.AcademicTermTable.Select($"TermId = {popup.TermId}");
-                        if (exist.Length > 0)
+                        // [수정] 매개변수화 (중복 체크)
+                        string checkSql = "SELECT COUNT(*) FROM AcademicTerm WHERE TermId = :termId";
+                        OracleParameter[] checkParams = { new OracleParameter("termId", popup.TermId) };
+                        DataTable dtCheck = dbc.DB_ExecuteReader(checkSql, checkParams);
+
+                        if (Convert.ToInt32(dtCheck.Rows[0][0]) > 0)
                         {
-                            MessageBox.Show($"이미 존재하는 학기 ID 입니다. ({popup.TermId})\n다른 년도나 학기를 선택하세요.", "중복 오류");
+                            MessageBox.Show("이미 존재하는 학기 ID입니다.");
                             return;
                         }
 
-                        DataRow newRow = dbc.AcademicTermTable.NewRow();
-                        newRow["TermId"] = popup.TermId;
-                        newRow["Year"] = popup.Year;
-                        newRow["TermCode"] = popup.TermCode;
-                        newRow["StartDate"] = popup.StartDate;
-                        newRow["EndDate"] = popup.EndDate;
+                        // [수정] 매개변수화 (INSERT) - 날짜 타입 직접 사용
+                        string sql = @"INSERT INTO AcademicTerm (TermId, Year, TermCode, StartDate, EndDate)
+                                        VALUES (:termId, :year, :termCode, :startDate, :endDate)";
 
-                        dbc.AcademicTermTable.Rows.Add(newRow);
+                        OracleParameter[] insertParams = {
+                            new OracleParameter("termId", popup.TermId),
+                            new OracleParameter("year", popup.Year),
+                            new OracleParameter("termCode", popup.TermCode),
+                            new OracleParameter("startDate", OracleDbType.Date) { Value = popup.StartDate },
+                            new OracleParameter("endDate", OracleDbType.Date) { Value = popup.EndDate }
+                        };
 
-                        if (dbc.UpdateChanges("AcademicTerm"))
-                        {
-                            MessageBox.Show("새로운 학기가 등록되었습니다.");
-                            LoadTermGrid(); // 정렬 적용을 위해 재로드
-                        }
-                        else
-                        {
-                            MessageBox.Show("저장에 실패했습니다. DB 연결을 확인하세요.");
-                        }
+                        dbc.DB_ExecuteNonQuery(sql, insertParams);
+                        LoadTermGrid();
                     }
-                    catch (Exception ex)
-                    {
-                        MessageBox.Show("오류 발생: " + ex.Message);
-                    }
+                    catch (Exception ex) { MessageBox.Show("등록 오류: " + ex.Message); }
                 }
             }
         }
 
-        // 1-2. 학기 기간 수정
-        private void btnTermEdit_Click(object sender, EventArgs e)
+        private void tsmiTermEdit_Click(object sender, EventArgs e)
         {
-            if (gridTerms.SelectedRows.Count == 0)
-            {
-                MessageBox.Show("수정할 학기를 선택해주세요.");
-                return;
-            }
+            if (gridTerms.CurrentRow == null) return;
+            DataGridViewRow row = gridTerms.CurrentRow;
 
+            int year = Convert.ToInt32(row.Cells["Year"].Value);
+            string code = row.Cells["TermCode"].Value.ToString();
+            DateTime start = Convert.ToDateTime(row.Cells["StartDate"].Value);
+            DateTime end = Convert.ToDateTime(row.Cells["EndDate"].Value);
+            int termId = Convert.ToInt32(row.Cells["TermId"].Value);
+
+            using (FormTermPopup popup = new FormTermPopup(year, code, start, end))
+            {
+                if (popup.ShowDialog() == DialogResult.OK)
+                {
+                    // [수정] 매개변수화 UPDATE
+                    string sql = @"UPDATE AcademicTerm 
+                                    SET StartDate = :startDate,
+                                        EndDate = :endDate
+                                    WHERE TermId = :termId";
+
+                    OracleParameter[] parameters = {
+                        new OracleParameter("startDate", OracleDbType.Date) { Value = popup.StartDate },
+                        new OracleParameter("endDate", OracleDbType.Date) { Value = popup.EndDate },
+                        new OracleParameter("termId", termId)
+                    };
+
+                    dbc.DB_ExecuteNonQuery(sql, parameters);
+                    LoadTermGrid();
+                }
+            }
+        }
+
+        private void tsmiTermDel_Click(object sender, EventArgs e)
+        {
+            if (gridTerms.CurrentRow == null) return;
+            if (MessageBox.Show("삭제하시겠습니까?", "확인", MessageBoxButtons.YesNo) == DialogResult.Yes)
+            {
+                int termId = Convert.ToInt32(gridTerms.CurrentRow.Cells["TermId"].Value);
+                // [수정] 매개변수화 DELETE
+                string sql = "DELETE FROM AcademicTerm WHERE TermId = :termId";
+                dbc.DB_ExecuteNonQuery(sql, new OracleParameter[] { new OracleParameter("termId", termId) });
+                LoadTermGrid();
+            }
+        }
+
+        #endregion
+
+        #region [2] 기숙사동(Dormitory) 관리 로직
+
+        private void LoadDormitoryGrid()
+        {
+            string sql = "SELECT DormitoryId, Name, Gender, Remark FROM Dormitory ORDER BY Name";
+            gridDormitories.DataSource = dbc.DB_ExecuteReader(sql);
+        }
+
+        private void tsmiDormAdd_Click(object sender, EventArgs e)
+        {
+            using (FormDormitoryPopup popup = new FormDormitoryPopup())
+            {
+                if (popup.ShowDialog() == DialogResult.OK)
+                {
+                    LoadDormitoryGrid();
+                    LoadDormitoryCombo();
+                }
+            }
+        }
+
+        private void tsmiDormEdit_Click(object sender, EventArgs e)
+        {
+            if (gridDormitories.CurrentRow == null) return;
+            DataGridViewRow row = gridDormitories.CurrentRow;
+
+            int id = Convert.ToInt32(row.Cells["DormitoryId"].Value);
+            string name = row.Cells["Name"].Value.ToString();
+            string gen = row.Cells["Gender"].Value.ToString();
+            string rem = row.Cells["Remark"].Value.ToString();
+
+            using (FormDormitoryPopup popup = new FormDormitoryPopup(id, name, gen, rem))
+            {
+                if (popup.ShowDialog() == DialogResult.OK)
+                {
+                    LoadDormitoryGrid();
+                    LoadDormitoryCombo();
+                }
+            }
+        }
+
+        private void tsmiDormDel_Click(object sender, EventArgs e)
+        {
+            if (gridDormitories.CurrentRow == null) return;
+            if (MessageBox.Show("정말 삭제하시겠습니까?\n(해당 동의 호실 정보도 문제될 수 있음)", "확인", MessageBoxButtons.YesNo) == DialogResult.Yes)
+            {
+                int id = Convert.ToInt32(gridDormitories.CurrentRow.Cells["DormitoryId"].Value);
+                try
+                {
+                    // [수정] 매개변수화 DELETE
+                    string sql = "DELETE FROM Dormitory WHERE DormitoryId = :id";
+                    dbc.DB_ExecuteNonQuery(sql, new OracleParameter[] { new OracleParameter("id", id) });
+                    LoadDormitoryGrid();
+                    LoadDormitoryCombo();
+                }
+                catch (Exception ex) { MessageBox.Show("삭제 불가 (참조 데이터 존재): " + ex.Message); }
+            }
+        }
+
+        #endregion
+
+        #region [3] 호실(Room) 관리 로직
+
+        private void LoadDormitoryCombo()
+        {
             try
             {
-                // 선택된 행 데이터 추출
-                DataRowView rowView = (DataRowView)gridTerms.SelectedRows[0].DataBoundItem;
-                DataRow row = rowView.Row;
+                string sql = "SELECT DormitoryId, Name FROM Dormitory ORDER BY Name";
+                DataTable dt = dbc.DB_ExecuteReader(sql);
 
-                int year = Convert.ToInt32(row["Year"]);
-                string code = row["TermCode"].ToString();
-                DateTime start = Convert.ToDateTime(row["StartDate"]);
-                DateTime end = Convert.ToDateTime(row["EndDate"]);
+                cmbDormitoryFilter.SelectedIndexChanged -= cmbDormitoryFilter_SelectedIndexChanged;
 
-                // 수정 모드로 팝업 열기 (년도/학기는 수정 불가, 기간만 수정)
-                using (FormTermPopup popup = new FormTermPopup(year, code, start, end))
+                cmbDormitoryFilter.DisplayMember = "Name";
+                cmbDormitoryFilter.ValueMember = "DormitoryId";
+                cmbDormitoryFilter.DataSource = dt;
+
+                cmbDormitoryFilter.SelectedIndexChanged += cmbDormitoryFilter_SelectedIndexChanged;
+
+                if (cmbDormitoryFilter.Items.Count > 0)
                 {
-                    if (popup.ShowDialog() == DialogResult.OK)
-                    {
-                        row["StartDate"] = popup.StartDate;
-                        row["EndDate"] = popup.EndDate;
-
-                        if (dbc.UpdateChanges("AcademicTerm"))
-                        {
-                            MessageBox.Show("학기 기간이 수정되었습니다.");
-                            LoadTermGrid();
-                        }
-                        else
-                        {
-                            MessageBox.Show("수정 저장 실패");
-                        }
-                    }
+                    cmbDormitoryFilter.SelectedIndex = 0;
+                    LoadRoomGrid(Convert.ToInt64(cmbDormitoryFilter.SelectedValue));
                 }
             }
-            catch (Exception ex)
+            catch { }
+        }
+
+        private void cmbDormitoryFilter_SelectedIndexChanged(object sender, EventArgs e)
+        {
+            if (cmbDormitoryFilter.SelectedValue != null &&
+                long.TryParse(cmbDormitoryFilter.SelectedValue.ToString(), out long dormId))
             {
-                MessageBox.Show("오류 발생: " + ex.Message);
+                LoadRoomGrid(dormId);
             }
         }
 
-        // --- [Tab 2] 기숙사동 관리 로직 ---
-
-        private void btnSaveDorm_Click(object sender, EventArgs e)
+        private void LoadRoomGrid(long dormId)
         {
-            if (dbc.UpdateChanges("Dormitory"))
-            {
-                MessageBox.Show("기숙사동 정보가 저장되었습니다.");
-                // 콤보박스 데이터 갱신 등을 위해 필요 시 재로드 가능
-            }
-            else
-            {
-                MessageBox.Show("저장 실패");
-            }
+            // [수정] 매개변수화 SELECT
+            string sql = "SELECT RoomId, DormitoryId, RoomNo, Capacity, Remark FROM Room WHERE DormitoryId = :dormId ORDER BY RoomNo";
+            OracleParameter[] parameters = { new OracleParameter("dormId", dormId) };
+
+            DataTable dt = dbc.DB_ExecuteReader(sql, parameters);
+            gridRooms.DataSource = dt;
+
+            if (gridRooms.Columns.Contains("RoomId")) gridRooms.Columns["RoomId"].Visible = false;
+            if (gridRooms.Columns.Contains("DormitoryId")) gridRooms.Columns["DormitoryId"].Visible = false;
         }
 
-        private void btnDelDorm_Click(object sender, EventArgs e)
+        private void tsmiRoomAdd_Click(object sender, EventArgs e)
         {
-            DeleteCurrentRow(gridDormitories, "Dormitory");
-        }
-
-        // --- [Tab 3] 호실 관리 로직 ---
-
-        private void cmbSelectDormForRoom_SelectedIndexChanged(object sender, EventArgs e)
-        {
-            if (cmbSelectDormForRoom.SelectedValue != null && dbc.RoomTable != null)
+            using (FormRoomPopup popup = new FormRoomPopup())
             {
-                string dormIdStr = cmbSelectDormForRoom.SelectedValue.ToString();
-                if (long.TryParse(dormIdStr, out long dormId))
+                if (popup.ShowDialog() == DialogResult.OK)
                 {
-                    // 선택한 기숙사의 호실만 보여주기
-                    dbc.RoomTable.DefaultView.RowFilter = $"DormitoryId = {dormId}";
+                    if (cmbDormitoryFilter.SelectedValue != null)
+                        LoadRoomGrid(Convert.ToInt64(cmbDormitoryFilter.SelectedValue));
                 }
             }
         }
 
-        // 새 행 추가 시, 현재 선택된 DormitoryId를 자동으로 채워줌
-        private void GridRooms_DefaultValuesNeeded(object sender, DataGridViewRowEventArgs e)
+        private void tsmiRoomEdit_Click(object sender, EventArgs e)
         {
-            if (cmbSelectDormForRoom.SelectedValue != null)
+            if (gridRooms.CurrentRow == null) return;
+            DataGridViewRow row = gridRooms.CurrentRow;
+
+            long rId = Convert.ToInt64(row.Cells["RoomId"].Value);
+            long dId = Convert.ToInt64(row.Cells["DormitoryId"].Value);
+            string rNo = row.Cells["RoomNo"].Value.ToString();
+            int cap = Convert.ToInt32(row.Cells["Capacity"].Value);
+            string rem = row.Cells["Remark"].Value.ToString();
+
+            using (FormRoomPopup popup = new FormRoomPopup(rId, dId, rNo, cap, rem))
             {
-                e.Row.Cells["DormitoryId"].Value = cmbSelectDormForRoom.SelectedValue;
-                e.Row.Cells["Capacity"].Value = 2; // 기본 2인실
-            }
-        }
-
-        private void btnSaveRoom_Click(object sender, EventArgs e)
-        {
-            if (dbc.UpdateChanges("Room"))
-                MessageBox.Show("호실 정보가 저장되었습니다.");
-            else
-                MessageBox.Show("저장 실패");
-        }
-
-        private void btnDelRoom_Click(object sender, EventArgs e)
-        {
-            DeleteCurrentRow(gridRooms, "Room");
-        }
-
-        // 공통 삭제 헬퍼 메서드
-        private void DeleteCurrentRow(DataGridView grid, string tableName)
-        {
-            if (grid.CurrentRow != null && !grid.CurrentRow.IsNewRow)
-            {
-                if (MessageBox.Show("선택한 행을 삭제하시겠습니까?", "삭제 확인", MessageBoxButtons.YesNo, MessageBoxIcon.Warning) == DialogResult.Yes)
+                if (popup.ShowDialog() == DialogResult.OK)
                 {
-                    try
-                    {
-                        grid.Rows.Remove(grid.CurrentRow);
-                        if (dbc.UpdateChanges(tableName))
-                        {
-                            MessageBox.Show("삭제되었습니다.");
-                        }
-                        else
-                        {
-                            MessageBox.Show("삭제 실패 (DB 오류)");
-                        }
-                    }
-                    catch (Exception ex)
-                    {
-                        
-                        MessageBox.Show("삭제 중 오류 발생: " + ex.Message);
-
-                        // tableName 문자열에 따라 각각의 테이블 복구
-                        switch (tableName)
-                        {
-                            case "Dormitory":
-                                dbc.DormitoryTable.RejectChanges();
-                                break;
-                            case "Room":
-                                dbc.RoomTable.RejectChanges();
-                                break;
-                                // 학기 관리 등 다른 테이블이 있다면 추가
-                        }
-                    }
+                    LoadRoomGrid(dId);
                 }
             }
         }
+
+        private void tsmiRoomDel_Click(object sender, EventArgs e)
+        {
+            if (gridRooms.CurrentRow == null) return;
+            if (MessageBox.Show("삭제하시겠습니까?", "확인", MessageBoxButtons.YesNo) == DialogResult.Yes)
+            {
+                long rId = Convert.ToInt64(gridRooms.CurrentRow.Cells["RoomId"].Value);
+                long dId = Convert.ToInt64(gridRooms.CurrentRow.Cells["DormitoryId"].Value);
+
+                // [수정] 매개변수화 DELETE
+                string sql = "DELETE FROM Room WHERE RoomId = :rId";
+                dbc.DB_ExecuteNonQuery(sql, new OracleParameter[] { new OracleParameter("rId", rId) });
+
+                LoadRoomGrid(dId);
+            }
+        }
+
+        #endregion
     }
 }
